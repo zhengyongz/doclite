@@ -625,6 +625,19 @@ B-020 / V-002 的本地端到端闭环（接手 `npm run handoff` 交接指令�
 - **台账看板**：178 条 / 已修 110 / 已知限制 9 / 已搁置 1 / 未闭环 58（🔴 0 · 🟡 31 · ⚪ 27）；剩余待验仅 V-003（macOS 签名）、V-006（缩放逐页目视）
 
 
+### 16. 性能波 0+1+2 全量落地（2026-12-08）
+
+来源：用户提出「不增资源、不牺牲功能/正确性/稳定性/可维护性，运行能力提升 100 倍」，先充分探索后拍板（PERF_100X_ANALYSIS.md + workbuddy/TeleAgent 综合裁定价），本轮波 0+1+2 实施，纯优化零功能删除。
+
+- **波 0（R-143）**：`scripts/metrics.mjs` + `metrics-run.cjs` 基线体系先落地——`npm run metrics` 一键测启动/idle 进程树 RSS/四格式大样本打开（耗时+RSS+DOM 计数），`metrics/baseline-v0.8.5.json` 为一切收益的对照原点
+- **波 1（R-144）**：DOCX content-visibility（+打印态强制可见）、XlsxRenderer maxCols useMemo、PDF handleScroll 前缀和二分 O(log n)、启动自动更新检查 24h 节流
+- **波 2（R-145~R-147）**：XLSX 行虚拟化（估高+实测渐进校准）；marked 进 Web Worker + PPTX Blob 直传；**printToPDF 矢量替换截图链**（jsPDF+html2canvas 整体移除，converters bundle 2.2→1.4MB，「高清导出」复选框随之删除）；R-141 低风险版（渲染崩溃自动 reload + 退出销毁窗口）
+- **实测对比**（同机同序）：XLSX 万行表 **DOM 220109→881（-99.6%）、RSS 增量 1651→86MB（-95%）、打开 31.5→2.5s**；MD 总耗时持平（15.4→15.2s，瓶颈在 12 万 DOM 挂载非解析——Worker 收益是主线程解冻）；pdf/docx/idle 符合预期（本轮不动其瓶颈）
+- **质量**：冒烟 105→**107/107**（新增 C5：docx→PDF 矢量链断言——合法 PDF + FlateDecode 文本流 + 无 DCTDecode 整页 JPEG）；verify 无阻塞
+- 台账：R-141~R-147 登记（R-142 随截图链删除根治）、V-009（真实大文档滚动收益待真机）；看板 188 条 / 已修 116 / 未闭环 62（🔴 0）；D-043 入 STATE
+- 下一步待拍板：波 3（doclite-file:// 流式 PDF）、波 4（双轨壳 PoC）、release/ 1.7GB 清理（单独确认）
+
+
 ### 遗留
 
 - .doc/.ppt 不支持（无纯 JS 渲染库；如需可后续做二进制文本提取，本期按确认不实施）

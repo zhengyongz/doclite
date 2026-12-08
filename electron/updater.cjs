@@ -607,8 +607,29 @@ function registerUpdater() {
     return true
   })
 
-  // 启动后延迟 3 秒静默检查（不打扰用户，仅在发现新版时推送提示）
+  // 启动后延迟 3 秒静默检查（不打扰用户，仅在发现新版时推送提示）。
+  // 性能波1（workbuddy 方案 K1）：自动检查按机器 24h 节流——高频使用用户不再每天
+  // 多次启动都打 GitHub API；手动点「检查更新」不受影响（用户主动语义）。
+  // 检查时间戳记 userData/autocheck.json；读取失败视为从未检查（保持首启动 3s 行为）。
+  const AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+  const autoCheckFile = path.join(app.getPath('userData'), 'autocheck.json')
+
+  const readLastAutoCheck = () => {
+    try {
+      const d = JSON.parse(fs.readFileSync(autoCheckFile, 'utf8'))
+      return Number(d.last) || 0
+    } catch { return 0 }
+  }
+  const writeLastAutoCheck = (ts) => {
+    try {
+      fs.mkdirSync(path.dirname(autoCheckFile), { recursive: true })
+      fs.writeFileSync(autoCheckFile, JSON.stringify({ last: ts }), 'utf8')
+    } catch { /* 磁盘异常只影响节流，不因此破坏更新功能 */ }
+  }
+
   setTimeout(async () => {
+    if (Date.now() - readLastAutoCheck() < AUTO_CHECK_INTERVAL_MS) return // 24h 内查过：跳过
+    writeLastAutoCheck(Date.now())
     const r = await check({ force: true }) // 启动首次检查绕过空缓存
     const win = currentWin()
     if (r.ok && r.hasUpdate && win && !win.isDestroyed()) {

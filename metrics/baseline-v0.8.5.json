@@ -1,0 +1,65 @@
+{
+  "tag": "v0.8.5",
+  "ts": "2026-12-08T10:45:52.248Z",
+  "coldStart": {
+    "loadFileMs": 846,
+    "appRoot": true
+  },
+  "idle": {
+    "rss": 619696128,
+    "procs": 7,
+    "rss1": 619433984,
+    "rss2": 619958272
+  },
+  "scenarios": [
+    {
+      "name": "pdf",
+      "ext": ".pdf",
+      "openMs": 3519,
+      "ok": true,
+      "fileKB": 419,
+      "treeRssBefore": 701394944,
+      "treeRssAfter": 730267648,
+      "rssDelta": 28872704,
+      "domNodes": 311
+    },
+    {
+      "name": "docx",
+      "ext": ".docx",
+      "openMs": 509,
+      "ok": true,
+      "fileKB": 16,
+      "treeRssBefore": 729104384,
+      "treeRssAfter": 718491648,
+      "rssDelta": -10612736,
+      "domNodes": 4880
+    },
+    {
+      "name": "xlsx",
+      "ext": ".xlsx",
+      "openMs": 31487,
+      "ok": true,
+      "fileKB": 7891,
+      "treeRssBefore": 716247040,
+      "treeRssAfter": 2447294464,
+      "rssDelta": 1731047424,
+      "domNodes": 220109
+    },
+    {
+      "name": "md",
+      "ext": ".md",
+      "openMs": 16252,
+      "ok": true,
+      "fileKB": 3221,
+      "treeRssBefore": 1995481088,
+      "treeRssAfter": 2559967232,
+      "rssDelta": 564486144,
+      "domNodes": 120101
+    }
+  ],
+  "system": {
+    "platform": "linux",
+    "electron": "33.4.11"
+  },
+  "wallMs": 83138
+}

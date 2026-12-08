@@ -35,23 +35,23 @@
 
 | 维度 | 数量 |
 |---|---|
-| 总条目 | **180** |
-| ├ R-xxx 审查意见 | 140 |
+| 总条目 | **188** |
+| ├ R-xxx 审查意见 | 147 |
 | ├ B-xxx 用户反馈 | 24 |
 | ├ T-xxx 技术债 | 8 |
-| └ V-xxx 验证缺口 | 8 |
+| └ V-xxx 验证缺口 | 9 |
 | 🔴 高 | 17（+ B 段 24 项按 🔴 计） |
-| 🟡 中 | 81 |
+| 🟡 中 | 89 |
 | ⚪ 低 | 58 |
 
 | 状态 | 数量 |
 |---|---|
-| 已修 | 110 |
+| 已修 | 116 |
 | 已知限制 | 9 |
-| 已攧置 | 1 |
-| **未闭环（待修 58 + 待验 2）** | **60** |
+| 已搁置 | 1 |
+| **未闭环（待修 59 + 待验 3）** | **62** |
 
-**未闭环分布**：🔴 0 · 🟡 33 · ⚪ 27
+**未闭环分布**：🔴 0 · 🟡 35 · ⚪ 27
 
 ### 未闭环高优先级（当前 0 项）
 
@@ -64,22 +64,22 @@
 > 2026-11-26：用户 Windows 真机确认 V-008 四项全过（侧栏让路/顶部紧凑/菜单名/差量升级）；V-005（macOS 清晰度，此前已确认）与 V-007 一并闭环；R-131 差量机制经 v0.8.4→v0.8.5 实测实证。剩余待验仅 V-003（macOS 签名）、V-006（缩放逐页目视）。
 > 2026-11-29：用户 macOS 真机反馈三项——①v0.8.5 顶部紧凑改善不明显，用户裁决暂不再投入（R-129 备注补记）；②缺「关于」说明（邮箱/主页/许可），用户要求下一版完成（R-139）；③macOS 点升级调浏览器手动挑文件——核查系 v0.6.0 起既定设计（无 Developer ID 签名，zip 自动替换必被 Gatekeeper 拦，从无应用内自动更新），同日用户拍板方案 A：应用内下载 DMG + 完成后自动打开挂载（D-042，R-140 与 R-139 同版实施）。新增 2 条待修，未闭环 58→60（🔴 0）。
 
-### 未闭环中优先级（31 项，按主题归类）
+### 未闭环中优先级（34 项，按主题归类）
 
 | 主题 | 条目 | 数量 |
 |---|---|---|
 | 升级链路安全与健壮性 | R-023、R-033、R-034、R-035、R-036、R-037 | 6 |
 | Markdown 查看功能 | R-029、R-030、R-031、R-032 | 4 |
-| 性能与内存 | R-038、R-039、R-040、R-041、R-043、R-044、R-046 | 7 |
+| 性能与内存 | R-038、R-039、R-040、R-041、R-043、R-044、R-046、R-141 | 8 |
 | 依赖与供应链 | R-053、R-054 | 2 |
-| 验证缺口 | V-003、V-006 | 2 |
+| 验证缺口 | V-003、V-006、V-009 | 3 |
 | 开发技术债 | T-001、T-002、T-003、T-005、T-006 | 5 |
 | 清理项 | R-049 | 1 |
 | v0.8.2 审查发现（worker/组件安全/测试） | R-097、R-099、R-100、R-101 | 4 |
 
-### 未闭环低优先级（27 项）
+### 未闭环低优先级（28 项）
 
-R-056、R-057、R-058、R-060、R-061、R-070、R-080、R-081、R-082、R-083、R-084、R-085、R-086、R-087、R-088、R-089、R-090、R-091、R-092、R-093、R-094、R-102、R-103、R-104、R-105、R-106、R-107
+R-056、R-057、R-058、R-060、R-061、R-070、R-080、R-081、R-082、R-083、R-084、R-085、R-086、R-087、R-088、R-089、R-090、R-091、R-092、R-093、R-094、R-102、R-103、R-104、R-105、R-106、R-107 + V-009（⚪，另记：大 MD 打开总时长优化属 R-146 后续，见 PERF_OPTIMIZATION_REPORT.md 波 3 建议）
 
 > 其中 **R-033 / R-034 / R-037** 虽列 🟡，实为升级链路安全项（渲染层可指定任意路径 / 任意剪贴板内容 / 无大小校验），**建议提到 🔴**（见 Q-005）。
 
@@ -178,6 +178,13 @@ R-056、R-057、R-058、R-060、R-061、R-070、R-080、R-081、R-082、R-083、
 | R-122 | 用户反馈 v0.8.3 Win | Windows 右键「打开方式」里应用描述过长（轻快文档工具箱-Word/Excel/PPT/PDF 本地预览与格式转换），要求去掉副标题 | `package.json` description | 已修 | v0.8.4 | description 由 electron-builder 写入 exe 的 FileDescription（即 Windows「打开方式」显示），改为短名「轻快文档工具箱」；app 主名（标题/开始菜单/i18n）本就是短名，无其他影响 |
 | R-139 | 用户反馈 v0.8.5 macOS | 应用无「关于」说明：联系邮箱（sdzyz@hotmail.com）、主页（github.com/zhengyongz）、版本/许可等信息均无处可查 | `Sidebar.jsx` + i18n | 待修 | — | **用户明确下一次版本完成**（2026-11-29）。侧栏已有版本卡片（版本号+检查更新），扩为「版本 + 关于」信息区即可，邮箱/主页可点击调 openExternal |
 | R-140 | 用户反馈 v0.8.5 macOS | 点升级调出浏览器手工挑文件下载——期望尽量免手动。核查：v0.6.0 起 macOS 即为手动引导设计（无 Developer ID 签名，zip 自动替换必被 Gatekeeper 拦），从无应用内自动更新，用户记忆的免手动系 Windows/Linux 体验 | `electron/updater.cjs` + `UpdateDialog.jsx` | 待修 | — | **已拍板方案 A（STATE.md D-042）**：应用内下载 DMG（镜像轮询+sha256，darwin 资产改选 DMG）+ 完成后自动打开挂载，用户仅剩拖拽一步；与 R-139 同版实施 |
+| R-141 | 性能分析 2026-12-08 | 主进程崩溃（如 SIGSEGV）后 Chromium 子进程群孤儿泄漏：实测 11 个子进程共 1.1-1.3GB RSS 滞留且缓慢增长（renderer 孤儿 7 分钟 570→618MB），是本机 swap 长期满载的帮凶嫌疑 | `electron/main.cjs` | 待修 | — | 本轮（12-08）落地**低风险版**：render-process-gone 自动 reload（崩溃白屏自愈）+ process exit 时销毁全部窗口（缩短子进程群生存窗口）。主进程自身 SIGSEGV 场景无法进程内自救，完整修复需 watchdog（误杀/常驻成本权衡）或换壳（波 5 原生层 PDEATHSIG），随波 3/5 评估 |
+| R-142 | 性能分析 2026-12-08 | docx/xlsx/pptx→PDF 截图链质量劣化：产物为整页 JPEG 图片型 PDF（不可搜索、不可选中、体积约为文本型 10 倍） | `electron/print-pdf.cjs`（新增）+ `src/utils/converters.js` | 已修 | v0.9.0 | printToPDF 矢量替换：Office→HTML→主进程 Chromium printToPDF，文字可选可搜；jsPDF+html2canvas 依赖链整体移除（converters bundle 2.2→1.4MB）；「高清导出」复选框随光栅档位概念一并移除；L4 新增 C5 断言（合法 PDF + FlateDecode 文本流 + 无 DCTDecode 整页 JPEG）钉死矢量特性 |
+| R-143 | 性能波0（用户拍板 12-08） | 优化前无任何可复现的性能基线，一切倍数均为估算；防止「优化不存在的瓶颈」与收益不可验证 | `scripts/metrics.mjs` + `scripts/metrics-run.cjs` | 已修 | v0.9.0 | 基线落地：metrics/baseline-v0.8.5.json（启动 846ms / idle 591MB / 四格式大样本打开耗时+RSS+DOM 计数；场景序 pdf→docx→xlsx→md，md 大债务置尾防污染，expose-gc 助推）；此后每版对比（perf-wave0-2.json 已产出） |
+| R-144 | 性能波1（workbuddy 方案 B/C/F/K1） | 零风险四小项：①DOCX 全量 DOM 视口外仍参与布局；②XlsxRenderer maxCols 每次 render 全表全行遍历；③PDF handleScroll 每帧 O(n) 全页扫描；④启动 3s 后每次联网检查更新 | `src/index.css` + `XlsxRenderer.jsx` + `PdfRenderer.jsx` + `updater.cjs` | 已修 | v0.9.0 | ①.docx-page content-visibility:auto+contain-intrinsic-size（打印态强制 visible）；②maxCols useMemo；③页高前缀和 + 二分 O(log n)（语义与旧扫描一致）；④自动检查 24h 节流（userData/autocheck.json，手动检查不受影响）。三项小改合计约 45 行 |
+| R-145 | 性能波2（workbuddy 方案 G 改良） | XlsxRenderer 全量渲染：万行×20列表格创建 22 万 DOM 节点，实测打开 3.8~31.5s（内存受限环境波动大）、RSS 增量最高 1651MB | `src/components/renderers/XlsxRenderer.jsx` | 已修 | v0.9.0 | 行虚拟化 windowing（裁定否决行级 content-visibility：长文本行高不符会跳动）：估高 32px 起步 + 渲染行实测高度渐进校准（与 PdfRenderer 页高前缀和同构），上下各 10 行缓冲，占位 tr 撑总高。实测 DOM 220109→881（-99.6%）、RSS 增量 1651→86MB（-95%）、打开 31.5→2.5s |
+| R-146 | 性能波2（workbuddy 方案 H 改良 + E-2） | ①大 MD marked.parse+DOMPurify 同步阻塞主线程数百 ms（2M 字符上限场景）UI 冻结；②PptxRenderer 显式 arrayBuffer() 再喂 JSZip 多一份文件级副本 | `src/components/renderers/MdRenderer.jsx` + `src/utils/mdWorker.js`（新增）+ `PptxRenderer.jsx` | 已修 | v0.9.0 | ①marked 进 Web Worker（单例+seq 竞态守卫，DOMPurify 需 DOM 留主线程）；主线程解冻。实测提示：总耗时持平（15.4→15.2s）——瓶颈在 12 万 DOM 挂载而非解析，总时长优化（虚拟化/分块首屏）系后续波次建议，非牺牲项；②JSZip 直吃 File 省一份副本 |
+| R-147 | 性能波2（workbuddy 方案 D 收敛） | 旧截图链 toDataURL base64 膨胀（+33% 内存峰值）——随 R-142 截图链删除已消亡；pdf→png/azw3 路径剩余 canvas.toDataURL 为小 canvas（≤600px 压缩图）非热点 | `src/utils/converters.js` | 已修 | v0.9.0 | 判定：旧方案 D 的主要目标体随 R-142 整体消失，剩余小 canvas 用途保留 toDataURL（引入 toBlob 改造收益趋零）；关闭为已修（随 R-142） |
 
 ---
 
@@ -304,6 +311,7 @@ R-056、R-057、R-058、R-060、R-061、R-070、R-080、R-081、R-082、R-083、
 | V-006 | PDF 缩放后未逐页目视确认无「大小不一/留边缝」 | R-108 陈旧画布的用户可见形态（页面比占位窄、居中留缝） | 待验 | 用户升级 v0.8.3 后在不同缩放档位翻几页确认；L4 C10 已在自动化层守护 |
 | V-007 | Windows 真机：R-121 的 100% 模糊 + R-120 侧栏目录遮挡 | Windows 两问的最终结论 | 已修 | v0.8.5 | 模糊部分 11-16 确认系设备问题（R-121 搁置）；侧栏部分经 v0.8.5 V-008①（含死区场景）真机验证闭环 |
 | V-008 | Windows 真机：R-128 控制条让路 + R-129 顶部紧凑 + R-130 菜单名刷新 + 差量升级 | v0.8.5 四项 Windows 改动待验 | 已修 | v0.8.5 | 2026-11-26 用户 Windows 真机确认**四项全部通过**：①侧栏让路（含目录打开态死区）②顶部紧凑 ③「打开方式」短名 ④v0.8.4→v0.8.5 应用内更新走 blockmap 差量（R-131 机制实证） |
+| V-009 | 性能波 0-2 的用户可见收益待真机/真实文档确认 | 大样本为合成文档：①500+ 页真实 DOCX 的 content-visibility 滚动收益；②万行真实 XLSX 的行高校准滚动稳定性（合成数据行高均匀）；③大 MD 打开期间 UI 不冻结（Worker 收益，metrics 只测了总时长） | 待验 | — | 用户升级 v0.9.0 后用真实文档滚动体验；自动化基线见 metrics/ 目录 |
 
 ---
 

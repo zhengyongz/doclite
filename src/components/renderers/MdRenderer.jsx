@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { useFileStore } from '../../context/FileContext'
 import { useI18n } from '../../i18n'
@@ -9,22 +8,19 @@ import { useI18n } from '../../i18n'
 const HARD_LIMIT = 2_000_000
 const TRUNCATE_TO = 200_000
 
-// marked v5 起不再自动生成 heading id，此处零依赖注入（workbuddy L4）
-// id 生成规则：小写、剔除非常规字符（保留 Unicode 字母/数字/-/_）、空白折叠为 -
-let headingSeq = 0
-marked.use({
-  renderer: {
-    heading({ tokens, depth }) {
-      const text = this.parser.parseInline(tokens)
-      const plain = tokens.map((t) => t.raw || '').join('')
-      let id = plain.replace(/^#+\s*/, '').trim().toLowerCase()
-        .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-        .replace(/\s+/g, '-')
-      if (!id) id = `heading-${++headingSeq}`
-      return `<h${depth} id="${id}">${text}</h${depth}>`
-    },
-  },
-})
+// ---------- marked 解析 Worker 单例（性能波2，方案 H）----------
+// 大 MD 的 marked.parse 可阻塞主线程数百毫秒 → 进 Worker；DOMPurify 依赖 DOM
+// 留在主线程。worker 构建失败（环境异常）时降级为错误提示，不回退同步解析。
+let mdWorkerSingleton = null
+const getMdWorker = () => {
+  if (mdWorkerSingleton !== null) return mdWorkerSingleton
+  try {
+    mdWorkerSingleton = new Worker(new URL('../../utils/mdWorker.js', import.meta.url), { type: 'module' })
+  } catch {
+    mdWorkerSingleton = null // 保持 null：下次重试构建
+  }
+  return mdWorkerSingleton
+}
 
 export default function MdRenderer() {
   const { currentFile, zoomLevel, setPreviewStatus, setError } = useFileStore()
@@ -60,12 +56,32 @@ export default function MdRenderer() {
         setNotices((n) => [...n, t('renderer.md.noticeTruncate', { limit: HARD_LIMIT.toLocaleString(), keep: TRUNCATE_TO.toLocaleString() })])
       }
 
-      // marked 解析（GFM：表格/删除线/任务列表）→ DOMPurify 消毒（L6：禁内联 style 防视觉覆盖伪造 UI）
-      const rawHtml = marked.parse(text, { gfm: true, breaks: false })
-      const cleanHtml = DOMPurify.sanitize(rawHtml, { FORBID_ATTR: ['style'] })
+      // marked 解析进 Worker（性能波2）：主线程只做轻量的解码/检测，大 MD 不再冻 UI。
+      // DOMPurify 依赖 DOM，留在主线程同步消毒（L6：禁内联 style 防视觉覆盖伪造 UI）。
+      const worker = getMdWorker()
+      if (!worker) throw new Error('md worker unavailable')
+      const rawHtml = await new Promise((resolve, reject) => {
+        const onMessage = (e) => {
+          const d = e.data || {}
+          if (d.seq !== seq) return // 旧请求的回包，丢弃
+          worker.removeEventListener('message', onMessage)
+          worker.removeEventListener('error', onError)
+          if (d.ok) resolve(d.html)
+          else reject(new Error(d.error || 'md worker parse failed'))
+        }
+        const onError = (e) => {
+          worker.removeEventListener('message', onMessage)
+          worker.removeEventListener('error', onError)
+          reject(new Error('md worker error: ' + (e.message || 'unknown')))
+        }
+        worker.addEventListener('message', onMessage)
+        worker.addEventListener('error', onError)
+        worker.postMessage({ seq, text })
+      })
 
       if (seq !== seqRef.current) return // 已被后续请求取代，丢弃本次结果
 
+      const cleanHtml = DOMPurify.sanitize(rawHtml, { FORBID_ATTR: ['style'] })
       setHtml(cleanHtml)
       setStatus('ready')
       setPreviewStatus('ready')

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useFileStore } from '../context/FileContext'
 import { getExtension } from '../utils/fileHelpers'
 import { useConverters } from '../useConverters'
@@ -58,7 +57,6 @@ function SpinnerIcon({ className }) {
 export default function ConvertPanel() {
   const { currentFile, setError, isConverting, setConverting, setConvertProgress, convertProgress } = useFileStore()
   const { t, ts } = useI18n()
-  const [highQuality, setHighQuality] = useState(false)
   const { status, api, busy, error: compError, notice, outdated, appVersion, install, uninstall, convert } = useConverters()
 
   if (!currentFile) return null
@@ -123,7 +121,7 @@ export default function ConvertPanel() {
       await convert(currentFile.file, ext, key, (current, total) => {
         const percent = Math.round((current / total) * 100)
         setConvertProgress(`${percent}%`)
-      }, { highQuality })
+      }, {})
     } catch (err) {
       console.error('[ConvertPanel] conversion error:', err)
       setError(t('convert.failed', { msg: ts(err.message) }))
@@ -201,20 +199,8 @@ export default function ConvertPanel() {
       {notice && (
         <p className="mb-2 text-[11px] text-green-600 break-all">{notice}</p>
       )}
-      {conversions.some((c) => c.key === 'to-pdf') && !isConverting && status?.installed && (
-        <label
-          className="flex items-center gap-1.5 mb-2 cursor-pointer select-none"
-          title={t('convert.hdTitle')}
-        >
-          <input
-            type="checkbox"
-            checked={highQuality}
-            onChange={(e) => setHighQuality(e.target.checked)}
-            className="accent-blue-500 w-3 h-3"
-          />
-          <span className="text-[11px] text-ink-500">{t('convert.hdLabel')}</span>
-        </label>
-      )}
+      {/* 性能波2：to-PDF 已改矢量输出（printToPDF），恒定最高质量，
+          旧「高清导出」光栅档位复选框随之移除（截图链专属概念） */}
       <div className="flex flex-col gap-2">
         {status?.installed && conversions.map(({ key, label, description, icon: Icon, color }) => {
           const isThisConverting = isConverting

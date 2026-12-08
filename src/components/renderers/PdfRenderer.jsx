@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useFileStore } from '../../context/FileContext'
 import { useI18n } from '../../i18n'
 
@@ -99,6 +99,16 @@ export default function PdfRenderer() {
     }
   }, [currentFile, setPreviewStatus, setError])
 
+  // 页高前缀和（性能波1，workbuddy 方案 B）：prefixBase[i] = Σ pageHeights[0..i]，
+  // zoom 与 GAP 在查询时叠加（cum(i) = prefixBase[i]*z + (i+1)*GAP，单调递增）。
+  // 旧实现每次滚动 O(n) 全量累加，万页级文档逐帧开销随页数线性涨；前缀和一次构建后二分 O(log n)。
+  const prefixBase = useMemo(() => {
+    const arr = new Array(pageHeights.length)
+    let acc = 0
+    for (let i = 0; i < pageHeights.length; i++) { acc += pageHeights[i]; arr[i] = acc }
+    return arr
+  }, [pageHeights])
+
   // 2. 滚动时计算可见页范围（占位高度 = 基础高 × 缩放）
   const handleScroll = useCallback(() => {
     if (!containerRef.current || pageHeights.length === 0) return
@@ -106,22 +116,28 @@ export default function PdfRenderer() {
     const scrollTop = container.scrollTop
     const viewportHeight = container.clientHeight
     const z = zoomRef.current
+    const n = pageHeights.length
 
-    let cumulative = 0
-    let startPage = 0
-    let endPage = 0
-    for (let i = 0; i < pageHeights.length; i++) {
-      const pageH = pageHeights[i] * z + GAP
-      if (cumulative + pageH < scrollTop) startPage = i + 1
-      if (cumulative < scrollTop + viewportHeight) endPage = i
-      cumulative += pageH
+    const cum = (i) => prefixBase[i] * z + (i + 1) * GAP // 含 0..i 页的累计高（含 GAP）
+    const pageTop = (i) => (i > 0 ? cum(i - 1) : 0)
+
+    // 二分：scrollTop 所在页 = 最小的 i 使 cum(i) > scrollTop（与旧扫描语义一致，±1 页由缓冲吸收）
+    let lo = 0, hi = n - 1
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (cum(mid) > scrollTop) hi = mid; else lo = mid + 1
     }
+    const startPage = lo
+    // 视口底界：页顶 < 视口底的页全部纳入（含部分可见）
+    let endPage = startPage
+    while (endPage < n - 1 && pageTop(endPage + 1) < scrollTop + viewportHeight) endPage++
+
     const start = Math.max(0, startPage - BUFFER_PAGES)
     const end = Math.min(pageHeights.length - 1, endPage + BUFFER_PAGES)
     if (start !== visibleRange.start || end !== visibleRange.end) {
       setVisibleRange({ start, end })
     }
-  }, [pageHeights, visibleRange])
+  }, [prefixBase, pageHeights, visibleRange])
 
   // 3. 渲染单页到 canvas（发起时锁定量，提交前核对代际——R-108）
   const renderPage = useCallback(async (pageNum) => {

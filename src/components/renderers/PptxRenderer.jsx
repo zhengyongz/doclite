@@ -42,8 +42,9 @@ export default function PptxRenderer() {
       setPreviewStatus('loading')
       setLoading(true)
 
-      const arrayBuffer = await currentFile.file.arrayBuffer()
-      const zip = await JSZip.loadAsync(arrayBuffer)
+      // 性能波2（方案 E-2）：JSZip 原生接受 File/Blob，去掉显式 arrayBuffer()
+      // 中转，省一份文件级完整副本（大 PPTX 立省一个文件大小的瞬时内存）
+      const zip = await JSZip.loadAsync(currentFile.file)
 
       // Get presentation dimensions from ppt/presentation.xml
       let slideWidth = 960  // default px (10in @ 96dpi)

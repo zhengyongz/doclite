@@ -25,7 +25,8 @@
     "smoke:unit": "node scripts/smoke/run.mjs --layer=L3",
     "smoke:integration": "node scripts/smoke/run.mjs --layer=L4",
     "verify": "node scripts/verify.mjs",
-    "handoff": "node scripts/handoff.mjs"
+    "handoff": "node scripts/handoff.mjs",
+    "metrics": "node scripts/metrics.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

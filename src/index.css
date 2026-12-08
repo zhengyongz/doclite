@@ -181,3 +181,19 @@ html.platform-darwin .app-header {
 html.platform-darwin .app-header {
   background-color: rgba(255, 255, 255, 0.86); /* white 半透明 */
 }
+
+/* ---- DOCX 大文档视口外跳过渲染（性能波1，workbuddy 方案 F）----
+ * docx-preview 一次性生成全部 .docx-page，DOM 全量驻留；
+ * content-visibility: auto 让浏览器跳过视口外页面的布局与绘制，
+ * 本征尺寸占位防滚动跳变。打印/printToPDF 时强制可见——
+ * 转换链路依赖完整渲染（波2 printToPDF 替换截图链后同源）。
+ */
+.docx-page {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1123px; /* A4 @96dpi 近似，浏览器随测得高度自适应 */
+}
+@media print {
+  .docx-page {
+    content-visibility: visible !important;
+  }
+}

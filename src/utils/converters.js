@@ -3,21 +3,23 @@
  * 所有转换均在浏览器本地完成，不上传任何数据。
  *
  * 支持的转换路径：
- *   .docx / .xlsx / .pptx → PDF   (通过 HTML → html2canvas → jsPDF)
+ *   .docx / .xlsx / .pptx → PDF   (HTML → 主进程 Chromium printToPDF，矢量可选文本 —— 性能波2 起替换截图链)
  *   .pdf → .docx                  (通过 pdfjs 文本提取 → docx 包生成)
  *   .pdf → PNG                    (通过 pdfjs 逐页渲染为 PNG)
  *   .pdf → .mobi/.azw3            (通过 pdfjs 文本/图片提取 → mobiWriter 生成)
  *
- * 性能说明：所有重依赖（pdfjs-dist / jspdf / html2canvas / xlsx / jszip / docx / mobiWriter）
- * 均改为"函数内动态 import()"——仅在用户实际执行转换时才加载对应代码块，浏览文档时主进程
+ * 性能说明：重依赖（pdfjs-dist / xlsx / jszip / docx / mobiWriter）均为
+ * "函数内动态 import()"——仅在用户实际执行转换时才加载对应代码块，浏览文档时主进程
  * 不加载这些转换库，从而加快启动、降低常驻内存（由 Vite 自动拆分为独立 chunk）。
+ * 波2 起 html2canvas + jspdf 已从依赖链整体移除（约 0.9MB bundle 减重），To-PDF 统一
+ * 走 printToPDF 矢量管线（electron/print-pdf.cjs）：产物可搜索、体积约降一个数量级。
  *
  * pdfjs worker 说明（R-096）：
  *   本模块打包进**独立转换组件**（vite.config.converters.js，IIFE 单文件），
  *   其内联的 pdfjs-dist 与主应用 PdfRenderer 里的 pdfjs 是**两个互不相通的模块实例**——
  *   主应用配置的 GlobalWorkerOptions.workerSrc 对本实例无效。若不在此配置，
  *   组件内所有 PDF 源转换（→ docx / png / azw3）都会抛
- *   `No "GlobalWorkerOptions.workerSrc" specified.`（v0.5.0 组件拆分起缺失，端到端验证发现）。
+ *   `No "GlobalWorkerOptions.workerSrc" specified.`(v0.5.0 组件拆分起缺失，端到端验证发现)。
  *   worker 以资源文件随组件发布（assets/pdf.worker.min.mjs，vite 插件构建期从
  *   node_modules 复制 —— 不能用 `?url`：Vite lib 模式会内联成 data: URL，
  *   而 Chromium/CSP 均拒绝 data: worker；安装白名单 assets/** 已允许）。
@@ -64,21 +66,13 @@ function stripExt(name) {
 // =========================================================================
 
 /**
- * 将一个 DOM 元素渲染为 PDF 并下载。
- * 用于 Word (docx-preview 渲染的 HTML)、Excel (表格 HTML)、PPT (幻灯片 HTML)。
- *
- * @param {HTMLElement} targetEl - 要截图的 DOM 元素
- * @param {string} filename - 输出文件名
- * @param {object} opts - { orientation: 'portrait'|'landscape', multiPage: boolean, pageElements?: HTMLElement[] }
- */
-/**
  * 创建离屏 iframe（about:blank 同源小文档），作为转换期的渲染载体。
  *
- * 为什么必须用 iframe：html2canvas 每次截图都会克隆"整个 ownerDocument"。
- * 旧方案把渲染容器挂在应用主文档里，主文档还有预览区的整份文档渲染，
- * 对 M 页文档每截一页都要克隆 ~2M 页 DOM，M 次截图 = O(M²)——
- * 60 页实测 174 秒，数百页文档 10 分钟以上且界面冻结。
- * iframe 是独立小文档：克隆范围不再包含应用 UI 与预览区。
+ * 为什么必须用 iframe（历史：html2canvas 截图时代为避免克隆整个 ownerDocument 的
+ * O(M²) 布局风暴；波2 改 printToPDF 后仍是最佳实践）：
+ * docx-preview 的渲染（样式、分页、页宽）在独立小文档内完成，与应用主文档的
+ * 预览区完全隔离——主文档还挂着用户正在浏览的整份文档渲染，混排会互相污染，
+ * 且 iframe 文档拿到的 body.innerHTML 就是可直接打印的干净 HTML。
  */
 async function withOffscreenDoc(width, fn) {
   const frame = document.createElement('iframe')
@@ -97,125 +91,84 @@ async function withOffscreenDoc(width, fn) {
 }
 
 /**
- * 通用转换管线：capture(i) 返回第 i 页的 canvas（调用方负责单页隔离与光栅化倍率），
- * 逐页截图写 PDF 并释放 canvas，避免内存累积。
- * onProgress(current, total) 供 UI 显示进度。
- * quality：JPEG 压缩质量（0-1）。
+ * ================= 性能波2：printToPDF 矢量管线（替换 html2canvas+jsPDF 截图链）=================
+ * 原理：Office 文档先在离屏 iframe 渲染为标准 HTML，再由主进程 Chromium printToPDF
+ * 输出矢量 PDF（文字可选可搜索、体积约为截图链的 1/10、无光栅化倍率/质量档概念）。
  */
-async function canvasSequenceToPdf(capture, count, filename, orientation = 'portrait', onProgress, quality = 0.75) {
-  const { default: jsPDF } = await import('jspdf')
-
-  const firstCanvas = await capture(0)
-  const pdf = new jsPDF({
-    orientation,
-    unit: 'px',
-    format: [firstCanvas.width, firstCanvas.height],
-    hotfixes: ['px_scaling'],
-  })
-  pdf.addImage(firstCanvas.toDataURL('image/jpeg', quality), 'JPEG', 0, 0, firstCanvas.width, firstCanvas.height)
-  firstCanvas.width = 0
-  firstCanvas.height = 0
-  onProgress?.(1, count)
-
-  for (let i = 1; i < count; i++) {
-    const canvas = await capture(i)
-    pdf.addPage([canvas.width, canvas.height], orientation)
-    pdf.addImage(canvas.toDataURL('image/jpeg', quality), 'JPEG', 0, 0, canvas.width, canvas.height)
-    // 释放 canvas 内存
-    canvas.width = 0
-    canvas.height = 0
-    onProgress?.(i + 1, count)
-  }
-
-  downloadBlob(pdf.output('blob'), filename)
+/** printToPDF 新窗口里 blob: URL 失效——离屏文档内图片须内联为 data: URL */
+async function inlineImages(doc) {
+  const imgs = Array.from(doc.querySelectorAll('img[src^="blob:"]'))
+  await Promise.all(imgs.map(async (img) => {
+    try {
+      const blob = await (await fetch(img.src)).blob()
+      img.src = await new Promise((resolve, reject) => {
+        const fr = new FileReader()
+        fr.onload = () => resolve(fr.result)
+        fr.onerror = reject
+        fr.readAsDataURL(blob)
+      })
+    } catch { /* 单图失败保留原样（打印时该图空缺） */ }
+  }))
 }
 
-// 导出质量档位：标准（默认，体积/速度优先）与 高清（打印级）
-const QUALITY_PRESETS = {
-  standard: { scale: 1.5, jpeg: 0.75 }, // 屏幕阅读清晰，体积约为高清的 40%
-  high: { scale: 2, jpeg: 0.85 },        // 约 200 DPI，打印级
+/** 完整 HTML → 主进程 printToPDF → 下载 PDF */
+async function htmlToPdfViaPrint(html, filename, opts, onProgress, stageCount = 2) {
+  onProgress?.(1, stageCount)
+  const r = await window.doclite.printPdf({ html, ...opts })
+  if (!r || r.ok !== true) throw new Error((r && r.error) || 'printToPDF 失败（主进程）')
+  const bytes = r.data instanceof Uint8Array ? r.data : new Uint8Array(r.data || [])
+  onProgress?.(stageCount, stageCount)
+  downloadBlob(new Blob([bytes], { type: 'application/pdf' }), filename)
 }
-function qualityPreset(highQuality) {
-  return highQuality ? QUALITY_PRESETS.high : QUALITY_PRESETS.standard
-}
+
+/** HTML 文本转义（单元格/文本直接拼进打印文档，防注入） */
+const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
- * Excel → PDF
- * 解析 xlsx，将每个 sheet 渲染为 HTML 表格，再转 PDF。
+ * Excel → PDF：每 sheet 一个 HTML 表格，printToPDF 横向 A4（矢量可选文本）。
  */
-export async function xlsxToPdf(file, filename, onProgress = null, highQuality = false) {
+export async function xlsxToPdf(file, filename, onProgress = null, _highQuality = false) {
   const XLSX = await import('xlsx') // 命名空间含 read/utils
   const arrayBuffer = await file.arrayBuffer()
   const workbook = XLSX.read(arrayBuffer, { type: 'array' })
-  const { scale, jpeg } = qualityPreset(highQuality)
+  const totalCount = workbook.SheetNames.length + 1 // 渲染 + 打印两阶段
 
-  const sheetElements = []
+  const sheetHtmls = []
+  let si = 0
+  for (const sheetName of workbook.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '' })
+    // 用 reduce 代替 Math.max(...rows.map())，避免大表 spread 参数超限
+    const maxCols = rows.reduce((mx, r) => Math.max(mx, r.length), 1)
+    const body = rows.map((row, ri) => {
+      const cells = Array.from({ length: maxCols }, (_, ci) => {
+        const val = row[ci]
+        return `<td>${val === undefined || val === null ? '' : esc(val)}</td>`
+      }).join('')
+      return `<tr${ri === 0 ? ' class="hd"' : ''}>${cells}</tr>`
+    }).join('')
+    sheetHtmls.push(`<h3>${esc(sheetName)}</h3><table>${body}</table>`)
+    onProgress?.(++si, totalCount)
+  }
 
-  await withOffscreenDoc(1000, async (doc) => {
-    // 在 iframe 文档内构建每个 sheet 的表格元素（不挂到主文档）
-    for (const sheetName of workbook.SheetNames) {
-      const ws = workbook.Sheets[sheetName]
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
-      // 用 reduce 代替 Math.max(...rows.map())，避免大表 spread 参数超限崩溃
-      const maxCols = rows.reduce((mx, r) => Math.max(mx, r.length), 1)
-
-      const sheetDiv = doc.createElement('div')
-      sheetDiv.style.cssText = 'background:#fff;padding:30px;min-width:800px;width:fit-content;'
-
-      const title = doc.createElement('h3')
-      title.textContent = sheetName
-      title.style.cssText = 'font-family:sans-serif;font-size:16px;margin-bottom:12px;color:#333;'
-      sheetDiv.appendChild(title)
-
-      const table = doc.createElement('table')
-      table.style.cssText = 'border-collapse:collapse;width:100%;font-family:sans-serif;font-size:12px;'
-
-      rows.forEach((row, ri) => {
-        const tr = doc.createElement('tr')
-        if (ri === 0) tr.style.cssText = 'background:#f3f4f6;font-weight:600;'
-
-        for (let ci = 0; ci < maxCols; ci++) {
-          const val = row[ci]
-          const td = doc.createElement('td')
-          td.textContent = val === undefined || val === null ? '' : String(val)
-          td.style.cssText = 'border:1px solid #e5e7eb;padding:4px 8px;white-space:pre-wrap;max-width:300px;'
-          tr.appendChild(td)
-        }
-        table.appendChild(tr)
-      })
-
-      sheetDiv.appendChild(table)
-      sheetElements.push(sheetDiv)
-    }
-
-    // html2canvas 在此 iframe 内动态加载（克隆范围=iframe 小文档）
-    const { default: html2canvas } = await import('html2canvas')
-
-    // 单页隔离：截图时 iframe DOM 只保留当前 sheet，克隆成本 O(1)
-    const capture = async (i) => {
-      doc.body.replaceChildren(sheetElements[i])
-      const canvas = await html2canvas(sheetElements[i], {
-        scale,
-        useCORS: true,
-        backgroundColor: '#ffffff',
-        logging: false,
-      })
-      return canvas
-    }
-
-    await canvasSequenceToPdf(capture, sheetElements.length, filename, 'landscape', onProgress, jpeg)
-  })
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: #1f2937; }
+    h3 { font-size: 16px; margin: 0 0 12px; page-break-before: always; }
+    h3:first-of-type { page-break-before: auto; }
+    table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+    td { border: 1px solid #e5e7eb; padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    tr.hd td { background: #f3f4f6; font-weight: 600; }
+  </style></head><body>${sheetHtmls.join('')}</body></html>`
+  await htmlToPdfViaPrint(html, filename, { orientation: 'landscape', format: 'A4' }, onProgress, totalCount)
 }
 
 /**
- * Word (.docx) → PDF
- * 用 docx-preview 渲染到隐藏容器，再 html2canvas 截图转 PDF。
+ * Word (.docx) → PDF：docx-preview 离屏渲染为 HTML，主进程 printToPDF 矢量输出。
+ * 页尺寸照搬 docx 自身页面设置（inches），分页交给 .docx-page 序列 + page-break。
  */
-export async function docxToPdf(file, filename, onProgress = null, highQuality = false) {
+export async function docxToPdf(file, filename, onProgress = null, _highQuality = false) {
   const { renderAsync } = await import('docx-preview')
-  const { scale, jpeg } = qualityPreset(highQuality)
 
-  await withOffscreenDoc(1240, async (doc, frame) => {
+  await withOffscreenDoc(1240, async (doc) => {
     // docx-preview 把整份文档渲染到 iframe 文档（一次性 O(M)）
     await renderAsync(file, doc.body, null, {
       className: 'docx-page',
@@ -225,44 +178,48 @@ export async function docxToPdf(file, filename, onProgress = null, highQuality =
       breakPages: true,
       experimental: true,
     })
+    onProgress?.(1, 3)
 
-    let pages = Array.from(doc.body.querySelectorAll('.docx-page'))
-    if (pages.length === 0) {
-      // 兜底：把整个容器作为一页
-      pages = [doc.body]
+    // blob: 图片内联为 data:（打印窗口跨文档 blob 失效）
+    await inlineImages(doc)
+    onProgress?.(2, 3)
+
+    // 页尺寸照搬 docx 页（首页测量，px→inches）；异常时回退 A4
+    const firstPage = doc.querySelector('.docx-page')
+    let format = 'A4'
+    if (firstPage) {
+      const wIn = Math.round(((firstPage.offsetWidth || 0) / 96) * 100) / 100
+      const hIn = Math.round(((firstPage.offsetHeight || 0) / 96) * 100) / 100
+      if (wIn > 2 && hIn > 2) format = { width: wIn, height: hIn }
     }
+    // docx 页序天然对齐打印分页：每页强制 break、去除屏幕装饰
+    doc.querySelectorAll('.docx-page').forEach((p) => {
+      p.style.pageBreakAfter = 'always'
+      p.style.boxShadow = 'none'
+      p.style.margin = '0 auto'
+    })
 
-    const { default: html2canvas } = await import('html2canvas')
-    // host = 页面的父容器（.docx-wrapper 或 body）
-    const host = pages[0].parentNode
-
-    const waitFrame = () => new Promise((r) => frame.contentWindow.requestAnimationFrame(() => r()))
-
-    // 单页隔离：截图时 host 中只保留当前页，html2canvas 克隆成本 O(1)
-    const capture = async (i) => {
-      host.replaceChildren(pages[i])
-      await waitFrame() // 等一帧让布局/样式生效
-      return html2canvas(pages[i], {
-        scale,
-        useCORS: true,
-        backgroundColor: '#ffffff',
-        logging: false,
-      })
-    }
-
-    await canvasSequenceToPdf(capture, pages.length, filename, 'portrait', onProgress, jpeg)
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+      body { margin: 0; background: #fff; }
+      .docx-wrapper { background: none !important; padding: 0 !important; }
+      .docx-page { page-break-after: always; }
+      .docx-page:last-child { page-break-after: auto; }
+    </style></head><body>${doc.body.innerHTML}</body></html>`
+    await htmlToPdfViaPrint(html, filename, { orientation: 'portrait', format }, onProgress, 3)
   })
 }
 
 /**
- * PPT (.pptx) → PDF
- * 用 JSZip 解析 PPTX，将每页幻灯片渲染为 HTML，再转 PDF。
+ * PPT (.pptx) → PDF：JSZip 解析每页幻灯片 → HTML（10×7.5in 页）→ printToPDF 矢量输出。
+ * 图片直接以 base64 data: 内联（打印窗口无共享 blob 域）；文本层保持既有排版启发式。
  */
-export async function pptxToPdf(file, filename, onProgress = null, highQuality = false) {
+export async function pptxToPdf(file, filename, onProgress = null, _highQuality = false) {
   const { default: JSZip } = await import('jszip')
-  const arrayBuffer = await file.arrayBuffer()
-  const zip = await JSZip.loadAsync(arrayBuffer)
-  const { scale, jpeg } = qualityPreset(highQuality)
+  // 性能波2（方案 E-2）：JSZip 直接吃 File，省一份文件级副本
+  const zip = await JSZip.loadAsync(file)
+  const totalCount = () => slideEntries.length + 1 // 构建 slide 数 + 打印
+
+  const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', tiff: 'image/tiff', emf: 'image/emf', wmf: 'image/wmf' }
 
   // 找到所有幻灯片
   const slideEntries = Object.keys(zip.files)
@@ -273,125 +230,92 @@ export async function pptxToPdf(file, filename, onProgress = null, highQuality =
       return na - nb
     })
 
-  const objectUrls = []
+  const slideHtmls = []
+  let built = 0
 
-  await withOffscreenDoc(1100, async (doc) => {
-    const { default: html2canvas } = await import('html2canvas')
+  for (const slidePath of slideEntries) {
+    const xmlStr = await zip.files[slidePath].async('string')
 
-    // 单页隔离 + 惰性构建：每张幻灯片只在截图瞬间创建 DOM，截完即移除
-    const capture = async (idx) => {
-      const slidePath = slideEntries[idx]
-      const xmlStr = await zip.files[slidePath].async('string')
-
-      // 提取文本
-      const texts = []
-      const textRegex = /<a:t>(.*?)<\/a:t>/g
-      let m
-      while ((m = textRegex.exec(xmlStr)) !== null) {
-        if (m[1].trim()) {
-          texts.push(m[1]
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&quot;/g, '"')
-            .replace(/&apos;/g, "'"))
-        }
+    // 提取文本
+    const texts = []
+    const textRegex = /<a:t>(.*?)<\/a:t>/g
+    let m
+    while ((m = textRegex.exec(xmlStr)) !== null) {
+      if (m[1].trim()) {
+        texts.push(m[1]
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&apos;/g, "'"))
       }
+    }
 
-      // 提取图片
-      const images = []
-      const picRegex = /<p:pic\b[\s\S]*?<\/p:pic>/g
-      const blipRegex = /r:embed="(rId\d+)"/
-      const offRegex = /<a:off\s+x="(-?\d+)"\s+y="(-?\d+)"/
-      const extSizeRegex = /<a:ext\s+cx="(-?\d+)"\s+cy="(-?\d+)"/
-      let picMatch
-      while ((picMatch = picRegex.exec(xmlStr)) !== null) {
-        const block = picMatch[0]
-        const blipMatch = blipRegex.exec(block)
-        if (!blipMatch) continue
-        const rId = blipMatch[1]
-        const offMatch = offRegex.exec(block)
-        const extSizeMatch = extSizeRegex.exec(block)
-        const x = offMatch ? parseFloat(offMatch[1]) / 914400 * 96 : 0
-        const y = offMatch ? parseFloat(offMatch[2]) / 914400 * 96 : 0
-        const cx = extSizeMatch ? parseFloat(extSizeMatch[1]) / 914400 * 96 : 300
-        const cy = extSizeMatch ? parseFloat(extSizeMatch[2]) / 914400 * 96 : 200
-        images.push({ rId, x, y, cx, cy, url: null })
-      }
+    // 提取图片（几何与旧版一致：EMU → 96dpi px → 960×540 画布百分比定位）
+    const images = []
+    const picRegex = /<p:pic\b[\s\S]*?<\/p:pic>/g
+    const blipRegex = /r:embed="(rId\d+)"/
+    const offRegex = /<a:off\s+x="(-?\d+)"\s+y="(-?\d+)"/
+    const extSizeRegex = /<a:ext\s+cx="(-?\d+)"\s+cy="(-?\d+)"/
+    let picMatch
+    while ((picMatch = picRegex.exec(xmlStr)) !== null) {
+      const block = picMatch[0]
+      const blipMatch = blipRegex.exec(block)
+      if (!blipMatch) continue
+      const rId = blipMatch[1]
+      const offMatch = offRegex.exec(block)
+      const extSizeMatch = extSizeRegex.exec(block)
+      const x = offMatch ? parseFloat(offMatch[1]) / 914400 * 96 : 0
+      const y = offMatch ? parseFloat(offMatch[2]) / 914400 * 96 : 0
+      const cx = extSizeMatch ? parseFloat(extSizeMatch[1]) / 914400 * 96 : 300
+      const cy = extSizeMatch ? parseFloat(extSizeMatch[2]) / 914400 * 96 : 200
+      images.push({ rId, x, y, cx, cy, dataUrl: null })
+    }
 
-      // 解析 rels 获取图片 URL
-      const relsPath = slidePath
-        .replace('ppt/slides/', 'ppt/slides/_rels/')
-        .replace('.xml', '.xml.rels')
+    // 解析 rels：图片 base64 内联（跨窗口打印必须 data:）
+    const relsPath = slidePath
+      .replace('ppt/slides/', 'ppt/slides/_rels/')
+      .replace('.xml', '.xml.rels')
 
-      if (zip.files[relsPath] && images.length > 0) {
-        const relsXml = await zip.files[relsPath].async('string')
-        for (const img of images) {
-          const relRegex = new RegExp(`Id="${img.rId}"[^>]*Target="([^"]+)"`)
-          const relMatch = relRegex.exec(relsXml)
-          if (relMatch) {
-            const target = relMatch[1]
-            const fullPath = 'ppt/' + target.replace(/^\.\.\//, '')
-            if (zip.files[fullPath]) {
-              const blob = await zip.files[fullPath].async('blob')
-              img.url = URL.createObjectURL(blob)
-              objectUrls.push(img.url)
-            }
+    if (zip.files[relsPath] && images.length > 0) {
+      const relsXml = await zip.files[relsPath].async('string')
+      for (const img of images) {
+        const relRegex = new RegExp(`Id="${img.rId}"[^>]*Target="([^"]+)"`)
+        const relMatch = relRegex.exec(relsXml)
+        if (relMatch) {
+          const target = relMatch[1]
+          const fullPath = 'ppt/' + target.replace(/^\.\.\//, '')
+          if (zip.files[fullPath]) {
+            const ext = (fullPath.split('.').pop() || '').toLowerCase()
+            const mime = MIME_BY_EXT[ext] || 'image/png'
+            const b64 = await zip.files[fullPath].async('base64')
+            img.dataUrl = `data:${mime};base64,${b64}`
           }
         }
       }
-
-      // 在 iframe 文档内构建当前幻灯片
-      const slideDiv = doc.createElement('div')
-      slideDiv.style.cssText = `
-        width:960px;height:540px;background:#fff;position:relative;
-        box-shadow:0 2px 8px rgba(0,0,0,0.1);overflow:hidden;
-        font-family:sans-serif;
-      `
-
-      // 图片层
-      images.forEach(img => {
-        if (img.url) {
-          const imgEl = doc.createElement('img')
-          imgEl.src = img.url
-          imgEl.style.cssText = `position:absolute;left:${(img.x / 960) * 100}%;top:${(img.y / 540) * 100}%;width:${(img.cx / 960) * 100}%;height:${(img.cy / 540) * 100}%;object-fit:contain;`
-          slideDiv.appendChild(imgEl)
-        }
-      })
-
-      // 文本层
-      const textLayer = doc.createElement('div')
-      textLayer.style.cssText = 'position:absolute;inset:0;padding:6%;display:flex;flex-direction:column;justify-content:center;gap:8px;'
-      texts.forEach((text, i) => {
-        const p = doc.createElement('p')
-        p.textContent = text
-        if (i === 0) {
-          p.style.cssText = 'font-size:24px;font-weight:bold;color:#1f2937;margin:0;'
-        } else {
-          p.style.cssText = 'font-size:16px;color:#4b5563;margin:0;line-height:1.5;'
-        }
-        textLayer.appendChild(p)
-      })
-      slideDiv.appendChild(textLayer)
-
-      // 单页隔离：iframe DOM 中仅此一张幻灯片
-      doc.body.replaceChildren(slideDiv)
-      // 等图片布局就绪（无法 await img.load 的兜底：给一帧 + 200ms 余量首张）
-      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, idx === 0 ? 200 : 60)))
-
-      return html2canvas(slideDiv, {
-        scale,
-        useCORS: true,
-        backgroundColor: '#ffffff',
-        logging: false,
-      })
     }
 
-    await canvasSequenceToPdf(capture, slideEntries.length, filename, 'landscape', onProgress, jpeg)
-  }).finally(() => {
-    // 清理图片 object URLs
-    objectUrls.forEach(url => URL.revokeObjectURL(url))
-  })
+    const imgHtml = images
+      .filter((img) => img.dataUrl)
+      .map((img) => `<img src="${img.dataUrl}" style="position:absolute;left:${(img.x / 960) * 100}%;top:${(img.y / 540) * 100}%;width:${(img.cx / 960) * 100}%;height:${(img.cy / 540) * 100}%;object-fit:contain;" />`)
+      .join('')
+    const textHtml = texts
+      .map((text, i) => `<p class="${i === 0 ? 'first' : ''}">${esc(text)}</p>`)
+      .join('')
+
+    slideHtmls.push(`<div class="slide">${imgHtml}<div class="txt">${textHtml}</div></div>`)
+    onProgress?.(++built, totalCount())
+  }
+
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { margin: 0; background: #fff; font-family: sans-serif; }
+    .slide { width: 960px; height: 540px; position: relative; overflow: hidden; background: #fff; page-break-after: always; }
+    .slide:last-child { page-break-after: auto; }
+    .txt { position: absolute; inset: 0; padding: 6%; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+    .txt p { font-size: 16px; color: #4b5563; margin: 0; line-height: 1.5; }
+    .txt p.first { font-size: 24px; font-weight: bold; color: #1f2937; }
+  </style></head><body>${slideHtmls.join('')}</body></html>`
+  await htmlToPdfViaPrint(html, filename, { orientation: 'landscape', format: { width: 10, height: 7.5 } }, onProgress, totalCount())
 }
 
 // =========================================================================

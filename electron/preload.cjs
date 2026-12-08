@@ -47,4 +47,9 @@ contextBridge.exposeInMainWorld('doclite', {
   installConverters: () => ipcRenderer.invoke('converters:install'),
   // 卸载用户级组件（系统级由包管理器移除）
   uninstallConverters: () => ipcRenderer.invoke('converters:uninstall'),
+
+  // ---------- Office→PDF 矢量打印（性能波2，替换截图链）----------
+  // 对完整 HTML 文档执行 Chromium printToPDF，返回 { ok, data: Uint8Array, error? }
+  // data 为 PDF 字节；图片必须是 data: URL（blob: 跨窗口失效，由转换组件负责转换）
+  printPdf: (payload) => ipcRenderer.invoke('convert:print-to-pdf', payload),
 })

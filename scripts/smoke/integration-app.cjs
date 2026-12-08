@@ -111,8 +111,10 @@ app.whenReady().then(async () => {
     // 复用主进程的窗口创建逻辑（走真实注册路径）
     const { registerUpdater } = require(path.join(ROOT, 'electron', 'updater.cjs'))
     const { registerConvertersComponent } = require(path.join(ROOT, 'electron', 'converters-component.cjs'))
+    const { registerPrintToPdfIpc } = require(path.join(ROOT, 'electron', 'print-pdf.cjs'))
     registerUpdater()
     registerConvertersComponent()
+    registerPrintToPdfIpc()
 
     // main.cjs 里这几个 handler 是内联的，这里补注册（与 main.cjs 保持一致）。
     // doclite:get-open-file 返回可变 payload：B/C 段靠它触发真实的文件加载路径
@@ -462,6 +464,61 @@ p { margin: 5px 0; }
       const convOk = convR && convR.b64
       assert('C3 PDF→AZW3 真实转换产出 MOBI', !!convOk,
         convOk ? `${convR.size} bytes` : (convR && convR.error) || 'null')
+
+      // ---------- C5：docx→PDF 矢量打印链（性能波2，printToPDF 替换截图链）----------
+      // 构造带 marker 文本的 docx → convertFile('.docx','to-pdf') → 断言：
+      //   ① 产出是合法 PDF（魔数 + 页树）
+      //   ② 文本以矢量字体嵌入（FlateDecode 文本流），且**不含** /DCTDecode 大幅 JPEG ——
+      //     旧截图链产物必然含整页 JPEG（不可搜索），新链是矢量可选文本 PDF
+      try {
+        const { Document, Packer, Paragraph } = require('docx')
+        const doc = new Document({ sections: [{ children: [
+          new Paragraph({ text: '矢量转换链冒烟标题 VectorSmokeMarker' }),
+          new Paragraph({ text: '第一段正文：该段用于验证 printToPDF 文本可被压缩流携带。' }),
+          new Paragraph({ text: '第二段正文：第二个段落确保分页排版存在多行内容。' }),
+        ] }] })
+        const docxBuf = await Packer.toBuffer(doc)
+        const pdfConv = await withTimeout(win.webContents.executeJavaScript(`
+          (async () => {
+            try {
+              const b64 = ${JSON.stringify(docxBuf.toString('base64'))}
+              const bin = atob(b64)
+              const bytes = new Uint8Array(bin.length)
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+              const file = new File([bytes], 'smoke-vector.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
+              const captured = []
+              const orig = URL.createObjectURL.bind(URL)
+              URL.createObjectURL = function (b) { captured.push(b); return orig(b) }
+              try { await window.DocLiteConverters.convertFile(file, '.docx', 'to-pdf', null, {}) }
+              finally { URL.createObjectURL = orig }
+              const blob = captured[captured.length - 1]
+              if (!blob) return { error: 'no blob captured（to-pdf 未产出下载）' }
+              const buf = new Uint8Array(await blob.arrayBuffer())
+              let out = ''
+              for (let i = 0; i < buf.length; i += 0x8000) out += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000))
+              return { size: buf.length, b64: btoa(out) }
+            } catch (e) { return { error: String(e && e.message ? e.message : e) } }
+          })()
+        `), 90000, 'C5 docx→PDF 矢量转换').catch((e) => ({ error: e.message }))
+        if (pdfConv && pdfConv.b64) {
+          const outBuf = Buffer.from(pdfConv.b64, 'base64')
+          const head = outBuf.subarray(0, 5).toString('latin1')
+          const s = outBuf.toString('latin1')
+          const pageCount = (s.match(/\/Type\s*\/Page[^s]/g) || []).length
+          const hasTextStream = /FlateDecode/.test(s)
+          const hasJpegImage = /DCTDecode/.test(s)
+          assert('C5 docx→PDF 矢量链产出合法 PDF', head === '%PDF-' && pdfConv.size > 1000,
+            `${head} ${pdfConv.size} bytes，页对象 ${pageCount}`)
+          assert('C5 产物为矢量文本（可搜索，非截图 JPEG 整页）',
+            hasTextStream === true && hasJpegImage === false,
+            `FlateDecode=${hasTextStream} DCTDecode=${hasJpegImage}`)
+        } else {
+          assert('C5 docx→PDF 矢量链产出合法 PDF', false, (pdfConv && pdfConv.error) || 'null')
+        }
+      } catch (e) {
+        assert('C5 docx→PDF 矢量链产出合法 PDF', false, '异常: ' + e.message)
+      }
+
       if (convOk) {
         const mobiBuf = Buffer.from(convR.b64, 'base64')
         fs.writeFileSync(mobiPath, mobiBuf)

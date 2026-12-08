@@ -3,6 +3,7 @@ const path = require('path')
 const fs = require('fs')
 const { registerUpdater } = require('./updater.cjs')
 const { registerConvertersComponent } = require('./converters-component.cjs')
+const { registerPrintToPdfIpc } = require('./print-pdf.cjs')
 
 // GPU 兼容性开关（--no-sandbox 由 CLI 传入：electron:dev 脚本与 .desktop executableArgs，
 // 用于 Ubuntu 24.04 AppArmor 拦截 user namespace 的环境；正式 deb 由 postinst 处理 chrome-sandbox SUID）
@@ -89,6 +90,16 @@ function createWindow() {
     },
   })
 
+  // R-141（低风险版）：渲染进程崩溃自动恢复——崩溃原因记录 + 自动 reload，
+  // 用户不再面对空白窗口。主进程自身 SIGSEGV 的子进程群孤儿无法进程内自救
+  // （需 watchdog / 换壳，见 TASKS R-141 备注），此处覆盖可自救面。
+  win.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[main] 渲染进程异常退出:', JSON.stringify(details))
+    if (!win.isDestroyed()) {
+      try { win.webContents.reload() } catch { /* 已销毁 */ }
+    }
+  })
+
   // 安全加固：拦截新窗口，用外部浏览器打开
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)
@@ -146,6 +157,11 @@ ipcMain.handle('doclite:get-open-file', async () => {
   }
 })
 
+// R-141（低风险版）：主进程退出时尽力销毁全部窗口，缩短 Chromium 停机时子进程群的生存窗口
+process.on('exit', () => {
+  try { BrowserWindow.getAllWindows().forEach((w) => w.destroy()) } catch { /* 忽略 */ }
+})
+
 app.whenReady().then(() => {
   mainWindow = createWindow()
 
@@ -158,6 +174,9 @@ app.whenReady().then(() => {
 
   // 可选转换组件：注册 IPC（状态检测/应用内安装/卸载/解压回传）
   registerConvertersComponent()
+
+  // HTML→PDF 打印服务（性能波2：printToPDF 替换截图链，供转换组件 Vector 输出）
+  registerPrintToPdfIpc()
 
   // 冒烟测试模式（DOCLITE_SMOKE=1，仅源码环境）：转发渲染层日志，6 秒时截图后自动退出，用于无头回归验证
   // DOCLITE_SMOKE_INTERACT=1（附加）：截第一张后模拟鼠标移到屏幕左缘，验证沉浸侧栏滑出（v0.7.0 沉浸交互）

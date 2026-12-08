@@ -554,6 +554,19 @@
 
 ---
 
+### D-043 · 2026-12-08 · 性能波 0+1+2 落地：先测后改、printToPDF 矢量替换截图链、XLSX 行虚拟化
+**决策**：性能优化遵循三条裁定——①**先建 metrics 基线再动手**（一切倍数以 `npm run metrics` 实测为准，防优化不存在的瓶颈）；②Office→PDF 统一走**主进程 printToPDF 矢量管线**（`electron/print-pdf.cjs`），jsPDF+html2canvas 从依赖链整体移除，「高清导出」光栅档位复选框随之删除（矢量恒定最高质量，功能超集）；③XLSX 虚拟化采**估高+实测渐进校准 windowing**（否决行级 content-visibility：长文本行高不符引入滚动跳动），与 PdfRenderer 页高前缀和模式同构。
+
+**背景**：用户提出「不增资源、不牺牲功能/正确性/稳定性/可维护性前提下提升运行能力 100 倍」，综合 workbuddy（应用层数据流/渲染策略）与 TeleAgent（平台税/实测基线）两方案（PERF_100X_ANALYSIS.md + 对话裁定价）后批准波 0+1+2 全量实施。
+
+**理由**：单指标 100× 物理不可达；波 0-2 以最小改动拿走应用层的确定性收益（实测 XLSX DOM -99.6%/RSS -95%、converters bundle -36%），全部改动换壳（波 4/5）后保值；大 MD 总时长未变（瓶颈在 DOM 挂载非解析）如实记录于 R-146，Worker 收益是主线程解冻（V-009 真机验证）。idle 591MB 与安装包 66MB 的平台税留给波 4/5（换系统 webview 壳）。
+
+**影响面**：`scripts/metrics*.mjs`、`src/index.css`、`XlsxRenderer/PdfRenderer/Md/PptxRenderer.jsx`、`src/utils/converters.js`+`mdWorker.js`、`electron/{main,updater,preload,print-pdf}.cjs`、`ConvertPanel.jsx`+i18n、`scripts/smoke/integration-app.cjs`（C5）；台账 R-141~R-147、V-009
+
+**关联**：R-141~R-147、V-009、Q-006（波 3/5 未含；PERF_OPTIMIZATION_REPORT.md 为总账）
+
+---
+
 ## 六、待定决策（需要人拍板）
 
 | 编号 | 议题 | 选项 | 影响 |
