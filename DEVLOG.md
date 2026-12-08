@@ -650,6 +650,13 @@ B-020 / V-002 的本地端到端闭环（接手 `npm run handoff` 交接指令�
 - **R-154（待修）**：metrics 多次采样留波 3；**R-159（已知限制）**：嵌入位图保持源分辨率表述；**R-160（待修）**：bump v0.9.0 发版末步执行
 - 冒烟 107→**110/110**（+3 全绿：pdfjs 提取/C6/C7）；台账 200 条/已修 125/未闭环 64（🔴 0）；R-149~160 登记入册
 
+### 18. v0.9.0 发布（2026-12-08）
+
+- **链路**：审查修复 `da3c8c8` → CI（mac job 被平台取消，空提交 `9ca3afe` 重触发后三平台绿）→ 用户确认 → bump 0.9.0（`4880d7c`，npm version 同步 lockfile）→ CI 绿 → tag v0.9.0
+- **发布事故与恢复**：Build and Release 首跑 mac job 再次被 GitHub 平台取消——win/linux 已上传 9 资产、release 半成品（自动更新器会将其当最新版，mac 用户拿不到 latest-mac.yml）；处置：删远端 tag 重推同 SHA 触发整跑（softprops 按 tag 匹配同一 release，已有资产幂等覆盖），二跑全绿，**16 资产齐全**：https://github.com/zhengyongz/doclite/releases/tag/v0.9.0
+- **本版内容**：性能波 0+1+2 全量（XLSX 万行表 DOM -99.6%/RSS -95%；Office→PDF 矢量可选文本；MD 进 Worker 不冻结 UI；converters 组件 1.1→0.8MB）+ 审查修复九项（PPTX 页型 16:9、依赖真删、reload 退避、打印临时文件 0600、pdfjs 文本提取断言、C6/C7 页型断言）
+- **发布说明**（R-159 表述口径）：To-PDF 转换的文字与矢量内容无损、可选可搜索；嵌入位图保持源分辨率（旧「高清导出」整页 2× 光栅化选项随矢量链退役）
+
 
 ### 遗留
 
