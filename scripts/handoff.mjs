@@ -136,7 +136,7 @@ L.push('> 本文件由 `npm run handoff` 自动生成。**请先读完本文件�
 L.push('')
 L.push('## 项目')
 L.push('')
-L.push('- 路径：`/home/zhengyz/文档/doclite`')
+L.push('- 路径：`<项目目录>`（本机克隆位置，以实际为准；交接执行前用 `pwd` 确认在仓库根）')
 L.push('- 技术栈：Electron 33 + React 18 + Vite 6 + Tailwind 3 + electron-builder 25')
 L.push('- 形态：纯本地文档工具箱（PDF / Word / Excel / PPT / Markdown / MOBI / AZW3 预览与互转），不上传服务器')
 L.push('- 当前版本：见 `package.json` 的 `version` 字段')
