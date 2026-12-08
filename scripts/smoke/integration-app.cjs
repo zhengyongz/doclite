@@ -465,12 +465,40 @@ p { margin: 5px 0; }
       assert('C3 PDF→AZW3 真实转换产出 MOBI', !!convOk,
         convOk ? `${convR.size} bytes` : (convR && convR.error) || 'null')
 
-      // ---------- C5：docx→PDF 矢量打印链（性能波2，printToPDF 替换截图链）----------
-      // 构造带 marker 文本的 docx → convertFile('.docx','to-pdf') → 断言：
-      //   ① 产出是合法 PDF（魔数 + 页树）
-      //   ② 文本以矢量字体嵌入（FlateDecode 文本流），且**不含** /DCTDecode 大幅 JPEG ——
-      //     旧截图链产物必然含整页 JPEG（不可搜索），新链是矢量可选文本 PDF
+      // ---------- C5/C6/C7：to-PDF 矢量打印链断言族（性能波2 + R-149/R-153 审查加固）----------
+      // C5 docx：合法 PDF + pdfjs 文本提取（真证明「可选文本」，FlateDecode 只证明有压缩流）
+      // C6 pptx：MediaBox 宽高比 ∈ 1.75~1.80（16:9，R-149 页型回归网）
+      // C7 xlsx：MediaBox 横向 A4（宽>高）
       try {
+        // 渲染层通用转换：bytes → File → convertFile(to-pdf) → 拦截产物 b64
+        const convertViaRenderer = async (buf, ext, displayName, mime) => withTimeout(win.webContents.executeJavaScript(`
+          (async () => {
+            try {
+              const b64 = ${JSON.stringify(buf.toString('base64'))}
+              const bin = atob(b64)
+              const bytes = new Uint8Array(bin.length)
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+              const file = new File([bytes], ${JSON.stringify(displayName)}, { type: ${JSON.stringify(mime)} })
+              const captured = []
+              const orig = URL.createObjectURL.bind(URL)
+              URL.createObjectURL = function (b) { captured.push(b); return orig(b) }
+              try { await window.DocLiteConverters.convertFile(file, ${JSON.stringify(ext)}, 'to-pdf', null, {}) }
+              finally { URL.createObjectURL = orig }
+              const blob = captured[captured.length - 1]
+              if (!blob) return { error: 'no blob captured（to-pdf 未产出下载）' }
+              const out = new Uint8Array(await blob.arrayBuffer())
+              let s = ''
+              for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000))
+              return { size: out.length, b64: btoa(s) }
+            } catch (e) { return { error: String(e && e.message ? e.message : e) } }
+          })()
+        `), 90000, `C 转换 ${ext}`).catch((e) => ({ error: e.message }))
+        const mediaBoxOf = (buf) => {
+          const m = /MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(buf.toString('latin1'))
+          return m ? { w: parseFloat(m[1]), h: parseFloat(m[2]) } : null
+        }
+
+        // ===== C5：docx =====
         const { Document, Packer, Paragraph } = require('docx')
         const doc = new Document({ sections: [{ children: [
           new Paragraph({ text: '矢量转换链冒烟标题 VectorSmokeMarker' }),
@@ -478,42 +506,72 @@ p { margin: 5px 0; }
           new Paragraph({ text: '第二段正文：第二个段落确保分页排版存在多行内容。' }),
         ] }] })
         const docxBuf = await Packer.toBuffer(doc)
-        const pdfConv = await withTimeout(win.webContents.executeJavaScript(`
-          (async () => {
-            try {
-              const b64 = ${JSON.stringify(docxBuf.toString('base64'))}
-              const bin = atob(b64)
-              const bytes = new Uint8Array(bin.length)
-              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-              const file = new File([bytes], 'smoke-vector.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
-              const captured = []
-              const orig = URL.createObjectURL.bind(URL)
-              URL.createObjectURL = function (b) { captured.push(b); return orig(b) }
-              try { await window.DocLiteConverters.convertFile(file, '.docx', 'to-pdf', null, {}) }
-              finally { URL.createObjectURL = orig }
-              const blob = captured[captured.length - 1]
-              if (!blob) return { error: 'no blob captured（to-pdf 未产出下载）' }
-              const buf = new Uint8Array(await blob.arrayBuffer())
-              let out = ''
-              for (let i = 0; i < buf.length; i += 0x8000) out += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000))
-              return { size: buf.length, b64: btoa(out) }
-            } catch (e) { return { error: String(e && e.message ? e.message : e) } }
-          })()
-        `), 90000, 'C5 docx→PDF 矢量转换').catch((e) => ({ error: e.message }))
+        const pdfConv = await convertViaRenderer(docxBuf, '.docx', 'smoke-vector.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        let c5Buf = null
         if (pdfConv && pdfConv.b64) {
-          const outBuf = Buffer.from(pdfConv.b64, 'base64')
-          const head = outBuf.subarray(0, 5).toString('latin1')
-          const s = outBuf.toString('latin1')
+          c5Buf = Buffer.from(pdfConv.b64, 'base64')
+          const head = c5Buf.subarray(0, 5).toString('latin1')
+          const s = c5Buf.toString('latin1')
           const pageCount = (s.match(/\/Type\s*\/Page[^s]/g) || []).length
           const hasTextStream = /FlateDecode/.test(s)
           const hasJpegImage = /DCTDecode/.test(s)
           assert('C5 docx→PDF 矢量链产出合法 PDF', head === '%PDF-' && pdfConv.size > 1000,
             `${head} ${pdfConv.size} bytes，页对象 ${pageCount}`)
-          assert('C5 产物为矢量文本（可搜索，非截图 JPEG 整页）',
+          // 注：FlateDecode/DCTDecode 组合仅在**纯文本 fixture** 下可作「矢量 vs 截图」判据
+          //（R-153：正常 docx 含照片时矢量 PDF 也会出现 DCTDecode，不能当通用断言）
+          assert('C5 产物无整页 JPEG 截图特征（纯文本 fixture 专属判据）',
             hasTextStream === true && hasJpegImage === false,
             `FlateDecode=${hasTextStream} DCTDecode=${hasJpegImage}`)
         } else {
           assert('C5 docx→PDF 矢量链产出合法 PDF', false, (pdfConv && pdfConv.error) || 'null')
+        }
+        // R-153 真判据：pdfjs legacy 提取首页文本，源 marker 可提取 = 文本可选可搜索
+        if (c5Buf) {
+          try {
+            const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+            const pdoc = await pdfjs.getDocument({ data: new Uint8Array(c5Buf) }).promise
+            const tc = await (await pdoc.getPage(1)).getTextContent()
+            const extracted = (tc.items || []).map((it) => it.str || '').join(' ')
+            await pdoc.destroy()
+            assert('C5 pdfjs 提取产物文本命中 VectorSmokeMarker（矢量可选文本实证）',
+              /VectorSmokeMarker/.test(extracted), `提取 ${extracted.length} 字符`)
+          } catch (e) {
+            assert('C5 pdfjs 提取产物文本命中 VectorSmokeMarker（矢量可选文本实证）', false, '环境: ' + e.message)
+          }
+        }
+
+        // ===== C6：pptx 页型（R-149 回归网）=====
+        const JSZip = require('jszip')
+        const zip = new JSZip()
+        zip.file('ppt/slides/slide1.xml',
+          '<p:sld><p:cSld><p:spTree><a:t>PPTX页型冒烟标题</a:t><a:t>副标题文本</a:t></p:spTree></p:cSld></p:sld>')
+        const pptxBuf = await zip.generateAsync({ type: 'nodebuffer' })
+        const pptxR = await convertViaRenderer(pptxBuf, '.pptx', 'smoke-ratio.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
+        if (pptxR && pptxR.b64) {
+          const mb = mediaBoxOf(Buffer.from(pptxR.b64, 'base64'))
+          const ratio = mb ? mb.w / mb.h : 0
+          // 960×540pt 的宽高比 = 1.7778；容差带 1.75~1.80 挡住 R-149 类页型交换/错配回归
+          assert('C6 pptx→PDF 页型为 16:9（MediaBox 宽高比 ∈ 1.75~1.80，R-149）',
+            !!mb && ratio >= 1.75 && ratio <= 1.80,
+            mb ? `MediaBox ${mb.w}×${mb.h}pt，ratio=${ratio.toFixed(3)}` : 'MediaBox 未解析')
+        } else {
+          assert('C6 pptx→PDF 页型为 16:9（MediaBox 宽高比 ∈ 1.75~1.80，R-149）', false, (pptxR && pptxR.error) || 'null')
+        }
+
+        // ===== C7：xlsx 页型（横向 A4）=====
+        const XLSX = require('xlsx')
+        const wb = XLSX.utils.book_new()
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['列A', '列B'], ['Xlsx页型', '冒烟']]), 'S1')
+        const xlsxBuf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
+        const xlsxR = await convertViaRenderer(xlsxBuf, '.xlsx', 'smoke-landscape.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        if (xlsxR && xlsxR.b64) {
+          const mb = mediaBoxOf(Buffer.from(xlsxR.b64, 'base64'))
+          // 横向 A4 = 841.89×595.28pt（宽>高）；Chromium landscape 输出应为宽>高
+          assert('C7 xlsx→PDF 页型为横向 A4（MediaBox 宽>高）',
+            !!mb && mb.w > mb.h,
+            mb ? `MediaBox ${mb.w}×${mb.h}pt` : 'MediaBox 未解析')
+        } else {
+          assert('C7 xlsx→PDF 页型为横向 A4（MediaBox 宽>高）', false, (xlsxR && xlsxR.error) || 'null')
         }
       } catch (e) {
         assert('C5 docx→PDF 矢量链产出合法 PDF', false, '异常: ' + e.message)

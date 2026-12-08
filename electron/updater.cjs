@@ -629,8 +629,10 @@ function registerUpdater() {
 
   setTimeout(async () => {
     if (Date.now() - readLastAutoCheck() < AUTO_CHECK_INTERVAL_MS) return // 24h 内查过：跳过
-    writeLastAutoCheck(Date.now())
+    // R-158（workbuddy 审查 L4）：时间戳只在检查成功（r.ok）时落盘——网络失败不算
+    // 「已检查」，下次启动仍会重试，不会因一次离线而 24h 不提示新版。
     const r = await check({ force: true }) // 启动首次检查绕过空缓存
+    if (r.ok) writeLastAutoCheck(Date.now())
     const win = currentWin()
     if (r.ok && r.hasUpdate && win && !win.isDestroyed()) {
       win.webContents.send('updater:status', { type: 'available', ...r })

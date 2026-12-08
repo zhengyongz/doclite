@@ -30,9 +30,15 @@ let printSeq = 0
  * @returns {Promise<Uint8Array>} PDF 字节
  */
 async function printHtmlToPdf({ html, orientation = 'portrait', format = 'A4', background = true }) {
-  const id = ++printSeq
-  const tmpFile = path.join(os.tmpdir(), `doclite-print-${process.pid}-${id}.html`)
-  fs.writeFileSync(tmpFile, html, 'utf8')
+  // R-152（workbuddy 审查 M3）：临时 HTML 落盘三重加固——
+  //   ① mkdtemp 随机子目录：防 /tmp sticky 目录下的符号链接预占位攻击（同机其他用户
+  //     预建同名 symlink 可让应用以本用户权限覆盖任意文件）；
+  //   ② 0o600 + 'wx'：仅属主可读写且必须新建（已存在即失败，双保险防跟随符号链接）；
+  //   ③ finally 删整个目录：转换窗口内不给同机其他用户留可读的用户文档副本
+  //   （HTML 含用户文档全文，旧实现 0644 权限可被同机其他用户读取）。
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'doclite-print-'))
+  const tmpFile = path.join(tmpDir, `page-${++printSeq}.html`)
+  fs.writeFileSync(tmpFile, html, { encoding: 'utf8', flag: 'wx', mode: 0o600 })
 
   const win = new BrowserWindow({ show: false, width: 1200, height: 900 })
   try {
@@ -52,7 +58,7 @@ async function printHtmlToPdf({ html, orientation = 'portrait', format = 'A4', b
     return buf
   } finally {
     try { win.destroy() } catch { /* 已销毁 */ }
-    fs.unlink(tmpFile, () => {})
+    fs.rm(tmpDir, { recursive: true, force: true }, () => {})
   }
 }
 

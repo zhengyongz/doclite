@@ -1,5 +1,6 @@
 // electron/converters-component.cjs
-// 可选"文件转换组件"管理：主包只含浏览功能，转换库（jspdf/html2canvas/xlsx/docx/mobi 等）
+// 可选"文件转换组件"管理：主包只含浏览功能，转换库（pdfjs/xlsx/docx/mobi 等——
+// jspdf/html2canvas 已随波2 printToPDF 矢量链移除，R-150）
 // 打包为独立组件（IIFE 单文件 converters.js），三种来源（版本高者优先）：
 //   1) dev：项目 dist/converters（vite.config.converters.js 产物）
 //   2) 系统级：<resourcesPath>/converters（Linux 组件 deb / NSIS 管理员安装）

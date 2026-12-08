@@ -52,7 +52,7 @@ export default defineConfig({
         assetFileNames: 'assets/[name][extname]',
       },
     },
-    // 组件含 jspdf/pdfjs/xlsx 等大库，chunk 警告阈值放宽
+    // 组件含 pdfjs/xlsx 等大库，chunk 警告阈值放宽（jspdf/html2canvas 已随波2 移除）
     chunkSizeWarningLimit: 5000,
     // 发布产物不 sourcemap（安装包体积优先）
     sourcemap: false,

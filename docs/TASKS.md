@@ -35,23 +35,23 @@
 
 | 维度 | 数量 |
 |---|---|
-| 总条目 | **188** |
-| ├ R-xxx 审查意见 | 147 |
+| 总条目 | **200** |
+| ├ R-xxx 审查意见 | 159 |
 | ├ B-xxx 用户反馈 | 24 |
 | ├ T-xxx 技术债 | 8 |
 | └ V-xxx 验证缺口 | 9 |
 | 🔴 高 | 17（+ B 段 24 项按 🔴 计） |
-| 🟡 中 | 89 |
+| 🟡 中 | 101 |
 | ⚪ 低 | 58 |
 
 | 状态 | 数量 |
 |---|---|
-| 已修 | 116 |
-| 已知限制 | 9 |
+| 已修 | 125 |
+| 已知限制 | 10 |
 | 已搁置 | 1 |
-| **未闭环（待修 59 + 待验 3）** | **62** |
+| **未闭环（待修 61 + 待验 3）** | **64** |
 
-**未闭环分布**：🔴 0 · 🟡 35 · ⚪ 27
+**未闭环分布**：🔴 0 · 🟡 37 · ⚪ 27
 
 ### 未闭环高优先级（当前 0 项）
 
@@ -62,20 +62,23 @@
 > 2026-11-25：v0.8.4 Windows 真机四项反馈全处理——控制条让路 R-128（上轮只护了目录面板，被挡的是控制条按钮）、顶部紧凑 R-129、安装器强制刷新菜单名 R-130、差量升级机制说明 R-131（待下一版验证）；顺带 L4 环境鲁棒性 R-132。
 > 2026-11-25（二）：v0.8.5 审查（workbuddy 可见窗口实测）抓到死区 H1（目录打开态「目录」按钮悬停不收起，R-133）等 6 项，全部修入：热区 max(20%,336)、XLSX/PPTX 补 guard、L4 补 E4 真实几何断言、--header-h 49px、卸载双 hive。
 > 2026-11-26：用户 Windows 真机确认 V-008 四项全过（侧栏让路/顶部紧凑/菜单名/差量升级）；V-005（macOS 清晰度，此前已确认）与 V-007 一并闭环；R-131 差量机制经 v0.8.4→v0.8.5 实测实证。剩余待验仅 V-003（macOS 签名）、V-006（缩放逐页目视）。
+> 2026-12-08：用户批准性能波 0+1+2 全量落地（方案见 PERF_OPTIMIZATION_REPORT.md）：补登 R-141（上轮分析发现的崩溃孤儿泄漏，本轮落地低风险版）、R-142（截图链质量劣化，printToPDF 矢量替换后根治）；新增 R-143~R-147 五项实测——XLSX 万行表 DOM 220109→881（-99.6%）、RSS 增量 1651→86MB（-95%）；converters bundle 2.2→1.4MB（删 jspdf+html2canvas）；MD 解析进 Worker（总时长持平，主线程解冻）；冒烟 105→107（新 C5 矢量断言）；V-009 登记大文档真机滚动收益待验。已修 110→116，未闭环 60→62（🔴 0）。
+> 2026-12-08（二）：workbuddy 审查性能报告（Obsidian `检查doclite-性能优化报告审查.md`，MediaBox 实测标定）抓到 H1：PPTX→PDF 页型 7.5×10in 竖版（landscape:true 会交换自定义宽高，波2 引入的可见退化）等 12 项，同轮修复 9 项：R-149 页型 13.333×7.5 portrait+补 C6 断言（16:9 宽高比 1.75~1.80）、R-150 真删依赖+lockfile、R-151 reload 退避、R-152 临时文件 mkdtemp+0600+wx、R-153 pdfjs 文本提取断言+C6/C7 页型、R-155~158 口径/进度/时间戳；R-154（metrics 多次采样）留波 3、R-159 列已知限制（嵌入位图保持源分辨率）、R-160 bump 留发版末步。冒烟 107→110/110（+3 断言全绿）。已修 116→125，未闭环 62→64（🔴 0）。
 > 2026-11-29：用户 macOS 真机反馈三项——①v0.8.5 顶部紧凑改善不明显，用户裁决暂不再投入（R-129 备注补记）；②缺「关于」说明（邮箱/主页/许可），用户要求下一版完成（R-139）；③macOS 点升级调浏览器手动挑文件——核查系 v0.6.0 起既定设计（无 Developer ID 签名，zip 自动替换必被 Gatekeeper 拦，从无应用内自动更新），同日用户拍板方案 A：应用内下载 DMG + 完成后自动打开挂载（D-042，R-140 与 R-139 同版实施）。新增 2 条待修，未闭环 58→60（🔴 0）。
 
-### 未闭环中优先级（34 项，按主题归类）
+### 未闭环中优先级（36 项，按主题归类）
 
 | 主题 | 条目 | 数量 |
 |---|---|---|
 | 升级链路安全与健壮性 | R-023、R-033、R-034、R-035、R-036、R-037 | 6 |
 | Markdown 查看功能 | R-029、R-030、R-031、R-032 | 4 |
-| 性能与内存 | R-038、R-039、R-040、R-041、R-043、R-044、R-046、R-141 | 8 |
+| 性能与内存 | R-038、R-039、R-040、R-041、R-043、R-044、R-046、R-141、R-154 | 9 |
 | 依赖与供应链 | R-053、R-054 | 2 |
 | 验证缺口 | V-003、V-006、V-009 | 3 |
 | 开发技术债 | T-001、T-002、T-003、T-005、T-006 | 5 |
 | 清理项 | R-049 | 1 |
 | v0.8.2 审查发现（worker/组件安全/测试） | R-097、R-099、R-100、R-101 | 4 |
+| 发版与构建 | R-160 | 1 |
 
 ### 未闭环低优先级（28 项）
 
@@ -185,6 +188,18 @@ R-056、R-057、R-058、R-060、R-061、R-070、R-080、R-081、R-082、R-083、
 | R-145 | 性能波2（workbuddy 方案 G 改良） | XlsxRenderer 全量渲染：万行×20列表格创建 22 万 DOM 节点，实测打开 3.8~31.5s（内存受限环境波动大）、RSS 增量最高 1651MB | `src/components/renderers/XlsxRenderer.jsx` | 已修 | v0.9.0 | 行虚拟化 windowing（裁定否决行级 content-visibility：长文本行高不符会跳动）：估高 32px 起步 + 渲染行实测高度渐进校准（与 PdfRenderer 页高前缀和同构），上下各 10 行缓冲，占位 tr 撑总高。实测 DOM 220109→881（-99.6%）、RSS 增量 1651→86MB（-95%）、打开 31.5→2.5s |
 | R-146 | 性能波2（workbuddy 方案 H 改良 + E-2） | ①大 MD marked.parse+DOMPurify 同步阻塞主线程数百 ms（2M 字符上限场景）UI 冻结；②PptxRenderer 显式 arrayBuffer() 再喂 JSZip 多一份文件级副本 | `src/components/renderers/MdRenderer.jsx` + `src/utils/mdWorker.js`（新增）+ `PptxRenderer.jsx` | 已修 | v0.9.0 | ①marked 进 Web Worker（单例+seq 竞态守卫，DOMPurify 需 DOM 留主线程）；主线程解冻。实测提示：总耗时持平（15.4→15.2s）——瓶颈在 12 万 DOM 挂载而非解析，总时长优化（虚拟化/分块首屏）系后续波次建议，非牺牲项；②JSZip 直吃 File 省一份副本 |
 | R-147 | 性能波2（workbuddy 方案 D 收敛） | 旧截图链 toDataURL base64 膨胀（+33% 内存峰值）——随 R-142 截图链删除已消亡；pdf→png/azw3 路径剩余 canvas.toDataURL 为小 canvas（≤600px 压缩图）非热点 | `src/utils/converters.js` | 已修 | v0.9.0 | 判定：旧方案 D 的主要目标体随 R-142 整体消失，剩余小 canvas 用途保留 toDataURL（引入 toBlob 改造收益趋零）；关闭为已修（随 R-142） |
+| R-149 | 审查 v0.9.0 H1（性能报告审查） | PPTX→PDF 输出 7.5×10in 竖版：Chromium printToPDF 在 landscape:true 时会**交换**自定义 pageSize 宽高，旧写法 {10,7.5}+landscape 与 .slide 960×540（16:9）不匹配——波2 重构引入的可见退化（旧截图链 jsPDF format:[960,540] 是 16:9） | `src/utils/converters.js` pptxToPdf | 已修 | v0.9.0 | 改 portrait + {13.333,7.5}（MediaBox 960×540pt 与幻灯片 1:1，workbuddy MediaBox 实测标定）；**补 C6 断言**：产物 MediaBox 宽高比 ∈ 1.75~1.80，页型交换/错配类回归钉死 |
+| R-150 | 审查 v0.9.0 M1 | 性能波2 报告称「jsPDF+html2canvas 从依赖链整体移除（反而删两个）」，但 package.json manifest 仍保留两个依赖，npm ci 照装 | `package.json` + lockfile | 已修 | v0.9.0 | npm uninstall 真删并同步 package-lock.json（代码本就无引用，源码仅剩历史注释）；converters-component.cjs / vite.config.converters.js 注释同步 |
+| R-151 | 审查 v0.9.0 M2 | 渲染进程崩溃自动 reload（R-141 低风险版）无上限无退避：渲染器 bug 文档可触发「崩溃→reload→崩溃」无限循环烧 CPU 刷日志 | `electron/main.cjs` | 已修 | v0.9.0 | reload 退避：5 分钟窗口内最多 2 次，超过即停并记日志；reason==='killed'（正常退出/系统杀进程）跳过恢复 |
+| R-152 | 审查 v0.9.0 M3 | printToPDF 临时 HTML 落 /tmp：PID+序号路径可预测（symlink 预占位可覆盖任意文件）+ 默认 0644 权限（同机其他用户转换窗口内可读用户文档全文） | `electron/print-pdf.cjs` | 已修 | v0.9.0 | 三重加固：mkdtemp 随机子目录 + 0o600 + 'wx'（必须新建，双保险防跟随 symlink）+ finally 删整个目录 |
+| R-153 | 审查 v0.9.0 M4 | C5 断言不证明「文本可选」（FlateDecode 只是压缩流，图片流也可 Flate）且只覆盖 docx；正常 docx 含照片时矢量 PDF 也会出现 DCTDecode，该判据会误判合法产物 | `scripts/smoke/integration-app.cjs` | 已修 | v0.9.0 | 补真判据：pdfjs legacy（主进程）提取产物首页文本断言命中 VectorSmokeMarker；FlateDecode/DCTDecode 判据注明纯文本 fixture 专属；C6 pptx / C7 xlsx 页型断言补齐格式覆盖 |
+| R-154 | 审查 v0.9.0 M5 | metrics 每场景单次采样（n=1），基线 XLSX 有 3.8s vs 31.5s 的 8× 波动，耗时/RSS 结论不稳（DOM 计数为确定性指标可信） | `scripts/metrics-run.cjs` | 待修 | — | 波 3 改造：每场景 3 次取中位并注明口径；报告 v1.1 已把耗时/内存倍数标注为波动口径 |
+| R-155 | 审查 v0.9.0 L1 | 性能报告写冒烟 107/107 与审查环境实跑数字不一致，误导对照基线 | PERF_OPTIMIZATION_REPORT.md | 已修 | v0.9.0 | 报告 v1.1 修订：审查修复后本机实跑 **110/110**（C5 增强 3 条 + C6/C7），全链数字以 .smoke-report 实测为准 |
+| R-156 | 审查 v0.9.0 L2 | 报告「纯优化改动约 400 行」与提交统计（25 文件 +1828/−357，代码约 +1200）不符 | PERF_OPTIMIZATION_REPORT.md | 已修 | v0.9.0 | 报告头部改为完整口径：主体提交统计 + 代码/文档分类说明 |
+| R-157 | 审查 v0.9.0 L3 | htmlToPdfViaPrint 固定从 1/stageCount 起报进度，xlsx/docx 前置阶段已报到 N−1，用户看到进度从 ~99% 跳回 50%/33% | `src/utils/converters.js` | 已修 | v0.9.0 | helper 只在完成时上报终值，起始进度由调用方逐项上报，进度条不再倒退 |
+| R-158 | 审查 v0.9.0 L4 | 自动更新节流在 check() 之前写时间戳：网络失败也算「已检查」，24h 内不再提示新版 | `electron/updater.cjs` | 已修 | v0.9.0 | 时间戳仅在 r.ok 时落盘——检查失败下次启动仍会重试 |
+| R-159 | 审查 v0.9.0 L5 | 「矢量恒定最高质量」表述对低分辨率嵌入位图不成立（旧高清档的整页 2× 光栅化不再适用，嵌入图保持源分辨率） | 文档表述 | 已知限制 | — | 表述修正：**文字与矢量内容无损；嵌入位图保持源分辨率**。随 v0.9.0 release notes 说明（高清导出选项退役的功能语义边界） |
+| R-160 | 审查 v0.9.0 L6 | 版本未 bump：package.json 仍 0.8.5，verify 警告 tag 已存在 | `package.json` + lockfile | 待修 | — | 发版流程最后一步：用户确认后 bump v0.9.0 + lockfile 同步 → 推 master CI 绿 → tag v0.9.0 |
 
 ---
 

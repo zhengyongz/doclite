@@ -90,11 +90,23 @@ function createWindow() {
     },
   })
 
-  // R-141（低风险版）：渲染进程崩溃自动恢复——崩溃原因记录 + 自动 reload，
+  // R-141（低风险版，R-151 加固）：渲染进程崩溃自动恢复——崩溃原因记录 + 自动 reload，
   // 用户不再面对空白窗口。主进程自身 SIGSEGV 的子进程群孤儿无法进程内自救
   // （需 watchdog / 换壳，见 TASKS R-141 备注），此处覆盖可自救面。
+  // R-151（workbuddy 审查 M2）：reload 加退避——5 分钟内最多自动恢复 2 次，
+  // 超过即放弃（防「某文档触发渲染器 bug → 崩溃→reload→崩溃」无限循环烧 CPU）；
+  // reason === 'killed' 是正常退出/系统杀进程，不属故障，跳过恢复。
+  const reloadHistory = []
   win.webContents.on('render-process-gone', (_e, details) => {
     console.error('[main] 渲染进程异常退出:', JSON.stringify(details))
+    if (details.reason === 'killed') return // 正常关闭路径
+    const now = Date.now()
+    while (reloadHistory.length && now - reloadHistory[0] > 5 * 60 * 1000) reloadHistory.shift()
+    if (reloadHistory.length >= 2) {
+      console.error('[main] 5 分钟内已自动恢复 2 次仍崩溃，停止自动 reload（避免无限重启循环）')
+      return
+    }
+    reloadHistory.push(now)
     if (!win.isDestroyed()) {
       try { win.webContents.reload() } catch { /* 已销毁 */ }
     }

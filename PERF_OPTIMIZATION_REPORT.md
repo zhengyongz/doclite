@@ -1,8 +1,10 @@
 # DocLite 性能优化评估报告：波 0+1+2 落地实测
 
 > 日期：2026-12-08 | 基线版本：v0.8.5（tag `65474ca`） | 方案出处：PERF_100X_ANALYSIS.md（workbuddy）× 平台层分析（TeleAgent）综合裁定
-> 约束遵守情况：零功能删除（高清导出选项随矢量恒定最高质量而退役，属功能超集）、107 项冒烟全绿、verify 无阻塞、纯优化改动约 400 行
-> 复现：`npm run build && npm run smoke`（107 项）+ `npm run metrics`（基线对照）
+> 约束遵守情况：零功能删除（高清导出选项随矢量恒定最高质量而退役，属功能超集；文字与矢量内容无损，嵌入位图保持源分辨率）、110 项冒烟全绿、verify 无阻塞
+> 改动口径：波 0+1+2 主体提交 `2908b91` 共 25 文件 +1828/−357（其中产品代码 electron/scripts/src 约 +1200 行，余为文档/报告/基线 JSON）；审查修复另见附录三
+> 复现：`npm run build && npm run smoke`（110 项）+ `npm run metrics`（基线对照）
+> v1.1（审查修订）：按 workbuddy 审查报告修复 R-149~R-158，详见附录三
 
 ---
 
@@ -17,15 +19,15 @@
 | **XLSX 万行×20列表格 DOM 节点** | 220,109 | **881** | **-99.6%（约 250×）** | metrics 两轮 JSON |
 | XLSX 打开 RSS 增量 | 1,651 MB | **86 MB** | **-95%（约 19×）** | 同上 |
 | XLSX 打开耗时 | 3.8~31.5s（环境敏感波动） | **2.5s** | 最坏口径 ~12× | 同上 |
-| converters 组件体积 | 2.2 MB | **1.4 MB** | **-36%** | dist/converters/converters.js |
+| converters 组件体积 | 2.2 MB | **1.4 MB** | **-36%**（jsPDF+html2canvas 移出产物；manifest 依赖已随后续审查提交真删并同步 lockfile） | dist/converters/converters.js |
 | 主 bundle | 1.2 MB | 1.1 MB | -8% | dist/assets/ |
-| Office→PDF 产物形态 | 整页 JPEG 图片型（不可搜索、体积约 10×） | **矢量可选文本 PDF** | **质变** | L4 C5 断言（FlateDecode 文本流 + 零 DCTDecode） |
+| Office→PDF 产物形态 | 整页 JPEG 图片型（不可搜索、体积约 10×） | **矢量可选文本 PDF** | **质变** | L4 C5 断言：pdfjs 文本提取命中 marker + 纯文本 fixture 专属的无 DCTDecode 判据 |
 | 大 MD 打开总耗时 | 15.4~16.3s | 15.2s | 持平（瓶颈重定位，见 §4.1） | metrics |
 | MD 打开 RSS 增量 | 456~538 MB | 437 MB | -3%~19%（噪声范围） | metrics |
 | PDF 200 页打开 | 3.5s / +28MB | 3.5s / +28MB | 持平（预期内：本轮不动 PDF 数据流） | metrics |
 | 冷启动 loadFile | 846 ms | 889 ms | 噪声内持平 | metrics |
 | idle 进程树 RSS | 591 MB | 593 MB | 持平（预期内：平台税，波 4/5） | metrics |
-| 冒烟测试 | 105/105 | **107/107** | +2 项新断言 | .smoke-report/ |
+| 冒烟测试 | 105/105 | **110/110** | +5：C5×3（含 pdfjs 文本提取）、C6 pptx 16:9 页型、C7 xlsx 横向页型（审查后补） | .smoke-report/ |
 
 **对照原方案的校准**（诚实修订）：
 - workbuddy 预估「XLSX 首屏 67×」→ 实测打开耗时改善 ~12×（最坏口径），但 **DOM 减量 250×/内存减量 19×远超预估**——收益主要落在内存与滚动流畅度而非首屏（首屏瓶颈已转移到 sheet_to_json 全量解析，库限制）
@@ -69,7 +71,7 @@
 
 ## 五、质量守门（未牺牲任何功能/正确性/稳定性）
 
-- **冒烟 105 → 107/107 全绿**：新增 C5 两条矢量链断言；既有 E4 死区/C10/C11 缩放/转换端到端全部原样通过——XLSX windowing 未破坏基本渲染与 Sheet 切换，printToPDF 链端到端可产出可搜索 PDF
+- **冒烟 105 → 110/110 全绿**：新增 C5 三条（合法 PDF + 纯文本 fixture 专属矢量判据 + **pdfjs 文本提取命中 VectorSmokeMarker**）与 C6/C7 页型断言（R-149 回归网）；既有 E4 死区/C10/C11 缩放/转换端到端全部原样通过——XLSX windowing 未破坏基本渲染与 Sheet 切换，printToPDF 链端到端可产出可搜索 PDF
 - `npm run verify` 无阻塞；`npm run status` 看板数字与条目一致（188 条/已修 116/未闭环 62/🔴 0）
 - 代码可维护性：windowing 与 PdfRenderer 既有模式同构；print-pdf.cjs 独立模块被 main 与测试宿主共享复用；无新增运行时依赖（反而删两个）
 - 台账闭环：R-142 根治、R-143~147 登记（含未达预期的诚实说明）、R-141 部分落地、V-009 真机验证缺口登记、STATE D-043 决策记录
@@ -89,7 +91,7 @@
 
 ```bash
 npm ci && npm run build        # 构建产物差异：converters.js 2.2M→1.4M
-npm run smoke                  # 107/107（含 C5 矢量断言）
+npm run smoke                  # 110/110（含 C5/C6/C7 矢量链断言族）
 npm run metrics -- --tag=mine --out=metrics/mine.json
 python3 - <<'EOF'              # 与基线/本报告对比
 import json
@@ -102,4 +104,20 @@ for b, m in zip(base['scenarios'], mine['scenarios']):
 EOF
 ```
 
-> AI生成（DocLite 性能波 0+1+2 实施复盘，2026-12-08）
+## 八、附录三：workbuddy 审查修复处置（R-149~R-160，2026-12-08）
+
+审查报告：Obsidian Vault `检查doclite-性能优化报告审查.md`（实测 MediaBox 标定 + 可见窗口探针）。处置：
+
+| 编号 | 级别 | 问题 | 处置 |
+|---|---|---|---|
+| R-149 | 🔴 | PPTX→PDF 产出 7.5×10in 竖版（landscape:true 会交换自定义宽高）与 16:9 幻灯片不匹配——本轮引入的可见退化 | **已修**：portrait + {13.333, 7.5}，MediaBox 960×540pt 与 .slide 1:1；补 C6 断言（宽高比 ∈ 1.75~1.80）钉死回归 |
+| R-150 | 🟡 | 报告称「删两个依赖」但 package.json 仍保留 html2canvas/jspdf | **已修**：npm uninstall 真删并同步 lockfile；converters-component.cjs/vite.config.converters.js 注释同步 |
+| R-151 | 🟡 | 渲染崩溃无条件 reload，持续崩溃无限循环 | **已修**：5 分钟窗口内最多 2 次，超过即停并留日志；reason==='killed' 跳过 |
+| R-152 | 🟡 | 打印临时 HTML 落 /tmp 路径可预测、0644 权限可被同机其他用户读取、可被 symlink 预占位 | **已修**：mkdtemp 随机子目录 + 0o600 + 'wx' + finally 删目录 |
+| R-153 | 🟡 | C5 不证明文本可选且只覆盖 docx | **已修**：补 pdfjs 文本提取断言（命中 VectorSmokeMarker）+ C6 pptx/C7 xlsx 页型断言；FlateDecode/DCTDecode 判据注明纯文本 fixture 专属 |
+| R-154 | 🟡 | metrics 单次采样，波动下结论不稳 | **已登记待修**：DOM 881/220109 为确定性指标可信；耗时/RSS 建议后续每场景 3 次取中位（M5），波 3 时一并改造 |
+| R-155~158 | ⚪ | 报告冒烟数（实跑 110）/行数口径/进度条倒退/节流时间戳时机 | **已修**：报告 v1.1 全部修订；htmlToPdfViaPrint 只在完成时报进度；时间戳仅在 r.ok 时落盘 |
+| R-159 | ⚪ | 「矢量恒定最高质量」对低分辨率嵌入位图不成立 | **表述修正**：文字与矢量内容无损，嵌入位图保持源分辨率（旧高清档的整页 2× 光栅化不再适用）；随 v0.9.0 release notes 说明 |
+| R-160 | ⚪ | 版本未 bump | **待执行**：用户确认后 bump v0.9.0 + lockfile → tag 发布 |
+
+> AI生成（DocLite 性能波 0+1+2 实施复盘 + 审查修复 v1.1，2026-12-08）

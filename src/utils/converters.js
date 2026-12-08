@@ -111,9 +111,10 @@ async function inlineImages(doc) {
   }))
 }
 
-/** 完整 HTML → 主进程 printToPDF → 下载 PDF */
+/** 完整 HTML → 主进程 printToPDF → 下载 PDF。
+ *  进度语义（R-157）：调用方在渲染阶段已逐项上报，本函数只在完成时上报终值——
+ *  避免旧实现固定从 1/stageCount 起报导致进度条从 ~99% 跳回 50%/33% 的倒退。 */
 async function htmlToPdfViaPrint(html, filename, opts, onProgress, stageCount = 2) {
-  onProgress?.(1, stageCount)
   const r = await window.doclite.printPdf({ html, ...opts })
   if (!r || r.ok !== true) throw new Error((r && r.error) || 'printToPDF 失败（主进程）')
   const bytes = r.data instanceof Uint8Array ? r.data : new Uint8Array(r.data || [])
@@ -315,7 +316,11 @@ export async function pptxToPdf(file, filename, onProgress = null, _highQuality 
     .txt p { font-size: 16px; color: #4b5563; margin: 0; line-height: 1.5; }
     .txt p.first { font-size: 24px; font-weight: bold; color: #1f2937; }
   </style></head><body>${slideHtmls.join('')}</body></html>`
-  await htmlToPdfViaPrint(html, filename, { orientation: 'landscape', format: { width: 10, height: 7.5 } }, onProgress, totalCount())
+  // R-149（workbuddy 审查 H1）：Chromium printToPDF 在 landscape:true 时会**交换**自定义
+  // pageSize 的宽高——先前 {10,7.5}+landscape 实测产出 7.5×10in 竖版（MediaBox 540×720pt），
+  // 与 .slide 的 960×540（16:9）不匹配。正确写法：portrait + {13.333,7.5}，产物
+  // MediaBox 960×540pt 与幻灯片 1:1 对齐（workbuddy 用 MediaBox 实测标定）。
+  await htmlToPdfViaPrint(html, filename, { orientation: 'portrait', format: { width: 13.333, height: 7.5 } }, onProgress, totalCount())
 }
 
 // =========================================================================
