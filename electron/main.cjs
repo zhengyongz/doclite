@@ -143,7 +143,13 @@ ipcMain.handle('app:get-version', () => app.getVersion())
 // 安全：仅放行 http/https 白名单，拒绝 file:/javascript: 等自定义 scheme（workbuddy M3）
 ipcMain.handle('doclite:open-external', (_e, url) => {
   const u = typeof url === 'string' ? url : ''
+  // http(s)：任意网页（外部浏览器打开）；mailto：R-139 关于卡片联系邮箱，
+  // 只放行规范形态（单个地址、无额外注入字符），交系统邮件客户端
   if (/^https?:\/\//i.test(u)) {
+    shell.openExternal(u)
+    return true
+  }
+  if (/^mailto:[^\s@?&]+@[^\s@?&]+$/.test(u)) {
     shell.openExternal(u)
     return true
   }

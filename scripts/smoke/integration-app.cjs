@@ -210,6 +210,23 @@ app.whenReady().then(async () => {
     assert('A5 支持格式说明可见', uiProbe && uiProbe.hasFormatBadges === true, uiProbe ? `bodyLen=${uiProbe.bodyLen}` : 'probe 失败')
     assert('A6 页面有实际内容', uiProbe && uiProbe.bodyLen > 20, uiProbe ? `bodyLen=${uiProbe.bodyLen}` : '')
 
+    // ---------- A13 关于卡片（R-139）：邮箱/主页信息可见 ----------
+    const aboutProbe = await withTimeout(win.webContents.executeJavaScript(`
+      (() => {
+        const card = document.querySelector('[data-about]')
+        const email = document.querySelector('[data-about-email]')
+        const home = document.querySelector('[data-about-homepage]')
+        return {
+          hasCard: !!card,
+          emailVisible: !!email && !!card && card.innerText.indexOf('sdzyz@hotmail.com') > -1,
+          homeVisible: !!home && !!card && card.innerText.indexOf('github.com/zhengyongz') > -1,
+        }
+      })()
+    `), 8000, 'A13 关于卡片探测').catch(() => null)
+    assert('A13 关于卡片含联系邮箱/主页（R-139）',
+      aboutProbe && aboutProbe.hasCard && aboutProbe.emailVisible && aboutProbe.homeVisible,
+      aboutProbe ? `card=${aboutProbe.hasCard} email=${aboutProbe.emailVisible} home=${aboutProbe.homeVisible}` : 'probe 失败')
+
     // ---------- A7 i18n 语言属性（D-016 / R-027）----------
     assert('A7 html lang 已设置', uiProbe && typeof uiProbe.lang === 'string' && uiProbe.lang.length > 0,
       uiProbe ? `lang="${uiProbe.lang}"` : '')

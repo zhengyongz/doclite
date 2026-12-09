@@ -52,6 +52,12 @@ const zh = {
   'sidebar.checking': '检查中…',
   'sidebar.viewUpdate': '查看更新',
   'sidebar.checkUpdate': '检查更新',
+  'sidebar.about': '关于',
+  'sidebar.contact': '联系邮箱',
+  'sidebar.homepage': '主页',
+  'sidebar.aboutEmailTitle': '发送邮件给作者',
+  'sidebar.aboutHomepageTitle': '在浏览器打开主页',
+  'sidebar.aboutNote': '开源免费 · 所有文件处理均在本地完成，不上传任何服务器。',
 
   // UploadZone
   'upload.drop': '拖拽文件到此处，或',
@@ -200,6 +206,12 @@ const en = {
   'sidebar.checking': 'Checking…',
   'sidebar.viewUpdate': 'View update',
   'sidebar.checkUpdate': 'Check update',
+  'sidebar.about': 'About',
+  'sidebar.contact': 'Email',
+  'sidebar.homepage': 'Homepage',
+  'sidebar.aboutEmailTitle': 'Email the author',
+  'sidebar.aboutHomepageTitle': 'Open homepage in browser',
+  'sidebar.aboutNote': 'Free & open source · All processing is fully local; nothing is uploaded.',
 
   'upload.drop': 'Drag files here, or',
   'upload.click': 'click to upload',

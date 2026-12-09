@@ -79,6 +79,32 @@ export default function Sidebar({ updater }) {
           </button>
         </div>
       </div>
+
+      {/* About（R-139）：联系邮箱 / 主页 / 开源说明，链接经主进程 openExternal 白名单校验 */}
+      <div data-about="" className="p-3 rounded-lg bg-white border border-ink-200 shadow-soft">
+        <p className="text-xs font-semibold text-ink-400 uppercase tracking-wider mb-2">{t('sidebar.about')}</p>
+        <div className="flex flex-col gap-1.5 text-sm">
+          <button
+            data-about-email=""
+            onClick={() => window.doclite?.openExternal?.('mailto:sdzyz@hotmail.com')}
+            className="flex items-center justify-between gap-2 text-left group"
+            title={t('sidebar.aboutEmailTitle')}
+          >
+            <span className="text-ink-400 shrink-0">{t('sidebar.contact')}</span>
+            <span className="text-ink-700 font-medium group-hover:text-accent-600 truncate">sdzyz@hotmail.com</span>
+          </button>
+          <button
+            data-about-homepage=""
+            onClick={() => window.doclite?.openExternal?.('https://github.com/zhengyongz')}
+            className="flex items-center justify-between gap-2 text-left group"
+            title={t('sidebar.aboutHomepageTitle')}
+          >
+            <span className="text-ink-400 shrink-0">{t('sidebar.homepage')}</span>
+            <span className="text-ink-700 font-medium group-hover:text-accent-600 truncate">github.com/zhengyongz</span>
+          </button>
+        </div>
+        <p className="text-[11px] text-ink-300 mt-2 leading-relaxed">{t('sidebar.aboutNote')}</p>
+      </div>
     </aside>
   )
 }

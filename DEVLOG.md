@@ -662,7 +662,14 @@ B-020 / V-002 的本地端到端闭环（接手 `npm run handoff` 交接指令�
 - **用户反馈（B-025）**：升级 v0.9.0 前点检查更新弹「检查过于频繁，请稍后再试」，停十几分钟重启仍现。诊断：GitHub 匿名 API 限额 60 次/小时/出口 IP **按自然小时整点重置**（非滑动窗口）；用户当日反复启动旧版 v0.8.5（每次启动 3s 必检查）+ 手动重试耗尽配额
 - **修复（A+B+C）**：**A** `checkViaLatestYml`——API 失败/限额回退 `releases/latest/download/latest(-mac).yml`（官方直连+3 镜像轮询，零 API 配额），`parseLatestYml` 纯函数解析；win/mac 取 yml url 资产，linux 按命名规则拼 deb+sha256。**B** 403/429 记 `rateLimitResetMs`（X-RateLimit-Reset 头，兜底封顶 1h）→ 窗口内直接走备用通道不白耗配额；`rateLimitSkip` 不延长窗口（防自扩 bug，L2 断言钉死）。**C** 双通道全失败时限流场景显示「每小时重置，约 HH:MM 恢复」
 - **验证**：L2 新增 10 断言（parseLatestYml 6 例：版本/资产/size/path 回退/抛错/预发布 + 源码级 4 条）；冒烟 110→**120/120**；latest.yml 实测官方+ghfast.top+gh-proxy 三源 200 OK
-- 台账：R-161/B-025 → v0.9.1 待发版（待用户确认）
+- 台账：R-161/B-025 → v0.9.1
+
+### 20. R-139：侧栏「关于」卡片（2026-12-09，随 v0.9.1）
+
+- 用户确认发 v0.9.1 时补充：关于说明（邮箱/主页）必须随版进入（v0.8.5 macOS 反馈原诉求）
+- 实现：侧栏版本卡片下新增「关于」卡片——联系邮箱 sdzyz@hotmail.com（click → mailto）、主页 github.com/zhengyongz（click → 浏览器）、「开源免费 · 本地处理不外传」说明；主进程 open-external 白名单扩展**规范形态 mailto:**（单地址、无注入字符，`/^mailto:[^\s@?&]+@[^\s@?&]+$/`）
+- i18n：6 键中英文完整（about/contact/homepage/两个 title/说明行）
+- 验证：L4 新增 A13（卡片存在 + 邮箱/主页可见）；冒烟 121/121；R-139 → v0.9.1 
 
 
 ### 遗留

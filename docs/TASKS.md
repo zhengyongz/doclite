@@ -46,12 +46,12 @@
 
 | 状态 | 数量 |
 |---|---|
-| 已修 | 128 |
+| 已修 | 129 |
 | 已知限制 | 10 |
 | 已搁置 | 1 |
-| **未闭环（待修 60 + 待验 3）** | **63** |
+| **未闭环（待修 59 + 待验 3）** | **62** |
 
-**未闭环分布**：🔴 0 · 🟡 36 · ⚪ 27
+**未闭环分布**：🔴 0 · 🟡 35 · ⚪ 27
 
 ### 未闭环高优先级（当前 0 项）
 
@@ -66,11 +66,12 @@
 > 2026-12-08（二）：workbuddy 审查性能报告（Obsidian `检查doclite-性能优化报告审查.md`，MediaBox 实测标定）抓到 H1：PPTX→PDF 页型 7.5×10in 竖版（landscape:true 会交换自定义宽高，波2 引入的可见退化）等 12 项，同轮修复 9 项：R-149 页型 13.333×7.5 portrait+补 C6 断言（16:9 宽高比 1.75~1.80）、R-150 真删依赖+lockfile、R-151 reload 退避、R-152 临时文件 mkdtemp+0600+wx、R-153 pdfjs 文本提取断言+C6/C7 页型、R-155~158 口径/进度/时间戳；R-154（metrics 多次采样）留波 3、R-159 列已知限制（嵌入位图保持源分辨率）、R-160 bump 留发版末步。冒烟 107→110/110（+3 断言全绿）。已修 116→125，未闭环 62→64（🔴 0）。
 > 2026-12-08（三）：用户确认发版，R-160 闭环——bump v0.9.0（npm version 同步 lockfile）→ 推 master CI 三平台绿（mac job 首次被 GitHub 平台取消，空提交 9ca3afe 重触发后全绿）→ tag v0.9.0 发布。已修 125→126，未闭环 64→63（🔴 0）。
 > 2026-12-09：用户升级测试受阻
+> 2026-12-09（三）：用户确认发 v0.9.1 并补充 R-139（关于说明，中英文）随版实施——侧栏新增「关于」卡片（邮箱 sdzyz@hotmail.com、主页 github.com/zhengyongz，点击经 openExternal 白名单跳转；mailto 规范形态放行），i18n 6 键中英文完备，L4 新增 A13 断言；冒烟 120→121/121。R-139 → v0.9.1。同版 bump：npm version 0.9.1。
 > 2026-12-09（二）：R-161/B-025 按 A+B+C 方案修复完成——checkViaLatestYml 备用通道（API 失败回退 latest.yml 直链+镜像轮询，限额耗尽仍能发现新版并下载）、403/429 限流退避（X-RateLimit-Reset 精确时刻+封顶 1h、rateLimitSkip 不自扩窗口）、双通道全失败文案带 HH:MM 恢复时刻；L2 新增 parseLatestYml 6 例+源码断言 4 条，冒烟 110→120/120；官方与 2/3 镜像 latest.yml 实测 200 OK（ghproxy.net 临时 500 无碍，官方直连居首）。R-161/B-025 转 v0.9.1，待用户确认发版。——「检查过于频繁，请稍后再试」反复出现（停十几分钟重启仍现）。诊断：GitHub 匿名 API 限额 60 次/小时/出口 IP 按自然小时整点重置（非滑动窗口），用户当日反复启动旧版 v0.8.5（旧版每次启动 3s 必联网检查）+手动重试耗尽配额；本机实测限额正常、latest.yml 直链 200 OK，产品侧两处缺陷：①检查链路单点依赖 GitHub API 未回退 latest.yml；②403/429 不写节流时间戳（R-158 fail-open 副作用）且文案不说明「每小时重置」。登记 B-025（用户反馈）/R-161（检查链路 latest.yml 回退 + 限流退避 + 文案带恢复时刻），拍板按 A+B+C 修复发 v0.9.1。
 > 2026-12-08（四）：v0.9.0 发布事故与恢复——Build and Release 首跑 mac job 又被 GitHub 平台取消（win/linux 成功且已上传 9 资产，release 半成品暴露给自动更新链路）；处置：删远端 tag 重推同 SHA 触发整跑（softprops 按 tag 匹配同一 release，已有资产幂等覆盖），二跑三平台全绿，**16 资产补齐**（macOS dmg/zip×2架构 + blockmap + latest-mac.yml）。经验：macOS runner 拥挤时段排队取消会中断 release，重推 tag 是恢复手段，下次发布前注意。
 > 2026-11-29：用户 macOS 真机反馈三项——①v0.8.5 顶部紧凑改善不明显，用户裁决暂不再投入（R-129 备注补记）；②缺「关于」说明（邮箱/主页/许可），用户要求下一版完成（R-139）；③macOS 点升级调浏览器手动挑文件——核查系 v0.6.0 起既定设计（无 Developer ID 签名，zip 自动替换必被 Gatekeeper 拦，从无应用内自动更新），同日用户拍板方案 A：应用内下载 DMG + 完成后自动打开挂载（D-042，R-140 与 R-139 同版实施）。新增 2 条待修，未闭环 58→60（🔴 0）。
 
-### 未闭环中优先级（36 项，按主题归类）
+### 未闭环中优先级（35 项，按主题归类）
 
 | 主题 | 条目 | 数量 |
 |---|---|---|
@@ -182,7 +183,7 @@ R-056、R-057、R-058、R-060、R-061、R-070、R-080、R-081、R-082、R-083、
 | R-120 | 用户反馈 v0.8.3 Win | 鼠标移到左边缘滑出侧栏，已打开文件的目录面板被侧栏遮挡，无法点击目录（低分辨率屏幕更明显；审查 L4 边界） | `src/App.jsx` | 已修 | v0.8.4 | 侧栏已打开态命中测试：指针悬在 data-toc-panel 上即收起让位（收起态悬目录不弹已是 B-023）；命中仍限 x≤20% 热区 |
 | R-121 | 用户反馈 v0.8.3 Win | Windows 打开 PDF 100% 不清晰、150% 反而清晰（与 B-024「越放大越糊」相反） | `PdfRenderer.jsx` | 已搁置 | — | 排查：①系统缩放 100% 排除 dpr 错位；②本地 `--force-device-scale-factor=1` 实证 1x 渲染锐利；③用户用其他 PDF 软件打开同样模糊 → **确系设备问题**（1366×768 低分屏 + Intel HD 集显），DocLite 无责。用户确认暂不再优化 |
 | R-122 | 用户反馈 v0.8.3 Win | Windows 右键「打开方式」里应用描述过长（轻快文档工具箱-Word/Excel/PPT/PDF 本地预览与格式转换），要求去掉副标题 | `package.json` description | 已修 | v0.8.4 | description 由 electron-builder 写入 exe 的 FileDescription（即 Windows「打开方式」显示），改为短名「轻快文档工具箱」；app 主名（标题/开始菜单/i18n）本就是短名，无其他影响 |
-| R-139 | 用户反馈 v0.8.5 macOS | 应用无「关于」说明：联系邮箱（sdzyz@hotmail.com）、主页（github.com/zhengyongz）、版本/许可等信息均无处可查 | `Sidebar.jsx` + i18n | 待修 | — | **用户明确下一次版本完成**（2026-11-29）。侧栏已有版本卡片（版本号+检查更新），扩为「版本 + 关于」信息区即可，邮箱/主页可点击调 openExternal |
+| R-139 | 用户反馈 v0.8.5 macOS | 应用无「关于」说明：联系邮箱（sdzyz@hotmail.com）、主页（github.com/zhengyongz）、版本/许可等信息均无处可查 | `Sidebar.jsx` + i18n | 已修 | v0.9.1 | 用户拍板随 v0.9.1 发布（12-09）。侧栏版本卡片下方新增「关于」卡片：联系邮箱（click → mailto，主进程 open-external 白名单扩展规范形态 mailto:）、主页（click → github.com/zhengyongz）、开源免费+本地处理说明；文案中英文完整收录（i18n 6 键 × zh/en）；L4 新增 A13 断言（卡片存在+邮箱/主页可见） |
 | R-140 | 用户反馈 v0.8.5 macOS | 点升级调出浏览器手工挑文件下载——期望尽量免手动。核查：v0.6.0 起 macOS 即为手动引导设计（无 Developer ID 签名，zip 自动替换必被 Gatekeeper 拦），从无应用内自动更新，用户记忆的免手动系 Windows/Linux 体验 | `electron/updater.cjs` + `UpdateDialog.jsx` | 待修 | — | **已拍板方案 A（STATE.md D-042）**：应用内下载 DMG（镜像轮询+sha256，darwin 资产改选 DMG）+ 完成后自动打开挂载，用户仅剩拖拽一步；与 R-139 同版实施 |
 | R-141 | 性能分析 2026-12-08 | 主进程崩溃（如 SIGSEGV）后 Chromium 子进程群孤儿泄漏：实测 11 个子进程共 1.1-1.3GB RSS 滞留且缓慢增长（renderer 孤儿 7 分钟 570→618MB），是本机 swap 长期满载的帮凶嫌疑 | `electron/main.cjs` | 待修 | — | 本轮（12-08）落地**低风险版**：render-process-gone 自动 reload（崩溃白屏自愈）+ process exit 时销毁全部窗口（缩短子进程群生存窗口）。主进程自身 SIGSEGV 场景无法进程内自救，完整修复需 watchdog（误杀/常驻成本权衡）或换壳（波 5 原生层 PDEATHSIG），随波 3/5 评估 |
 | R-142 | 性能分析 2026-12-08 | docx/xlsx/pptx→PDF 截图链质量劣化：产物为整页 JPEG 图片型 PDF（不可搜索、不可选中、体积约为文本型 10 倍） | `electron/print-pdf.cjs`（新增）+ `src/utils/converters.js` | 已修 | v0.9.0 | printToPDF 矢量替换：Office→HTML→主进程 Chromium printToPDF，文字可选可搜；jsPDF+html2canvas 依赖链整体移除（converters bundle 2.2→1.4MB）；「高清导出」复选框随光栅档位概念一并移除；L4 新增 C5 断言（合法 PDF + FlateDecode 文本流 + 无 DCTDecode 整页 JPEG）钉死矢量特性 |
