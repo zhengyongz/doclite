@@ -132,7 +132,12 @@ function requestUrl(url, headers = {}, { maxBytes = 0 } = {}) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(Buffer.concat(chunks))
         } else if (res.statusCode === 403 || res.statusCode === 429) {
-          reject(new Error('检查过于频繁，请稍后再试')) // M3：API 限额专属文案
+          // R-161（Fix C）：带上 GitHub 限额恢复时刻（X-RateLimit-Reset，Unix 秒），
+          // 供检查链路展示「约 HH:MM 恢复」并调度短退避（Fix B）。无该头时由调用方兑底 now+1h
+          const err = new Error('检查过于频繁，请稍后再试（GitHub 限额每小时重置）') // M3：API 限额专属文案
+          const reset = Number(res.headers['x-ratelimit-reset'])
+          if (Number.isFinite(reset) && reset > 0) err.rateLimitResetMs = reset * 1000
+          reject(err)
         } else {
           reject(new Error(`GitHub 响应异常（HTTP ${res.statusCode}）`))
         }
@@ -145,6 +150,79 @@ function requestUrl(url, headers = {}, { maxBytes = 0 } = {}) {
 }
 
 // ---------- 检查更新 ----------
+// R-161（Fix B）：API 限流短退避——403/429 后的窗口期内检查直接走 latest.yml 备用通道，
+// 不再白耗配额（区别于网络故障的 fail-open：退避仅针对限流，且上限 1h 不会过度跳过）
+let rateLimitedUntilMs = 0
+
+/** 解析 latest.yml / latest-mac.yml 正文（R-161 Fix A，纯函数、可单测）。
+ *  electron-builder 每次发版随包发布，直链零 API 配额消耗。
+ *  返回 { version, assetName, size }；解析失败抛错。 */
+function parseLatestYml(text) {
+  const vm = /version:\s*['"]?([\w.+-]+)['"]?/.exec(text)
+  if (!vm) throw new Error('latest.yml 缺少 version 字段')
+  const version = vm[1]
+  let assetName = null
+  const pm = /(?:^|\n)\s*(?:-\s+)?url:\s*['"]?([^\s'"#]+)['"]?/.exec(text)
+  if (pm) assetName = pm[1]
+  if (!assetName) {
+    const pathm = /path:\s*['"]?([^\s'"#]+)['"]?/.exec(text)
+    if (pathm) assetName = pathm[1]
+  }
+  let size = 0
+  const sm = /size:\s*(\d+)/.exec(text)
+  if (sm) size = Number(sm[1])
+  return { version, assetName, size }
+}
+
+/** latest.yml 备用通道（R-161 Fix A）：镜像源依次尝试，成功返回与 API 同构的 result 片段。
+ *  限额耗尽/网络拦截 API 时仍能发现新版并走下载（下载本就不走 API）。 */
+async function checkViaLatestYml(currentVersion) {
+  const feedName = process.platform === 'darwin' ? 'latest-mac.yml' : 'latest.yml'
+  for (const s of DOWNLOAD_SOURCES) {
+    const url = s.prefix + STABLE_DOWNLOAD_BASE + feedName
+    try {
+      const buf = await requestUrl(url, {
+        'User-Agent': `DocLite/${currentVersion} (auto-updater)`,
+      }, { maxBytes: 64 * 1024 })
+      const yml = parseLatestYml(buf.toString('utf8'))
+      const latestVersion = yml.version
+      const hasUpdate = compareVersions(latestVersion, currentVersion) > 0
+      const base = STABLE_DOWNLOAD_BASE
+      // 平台资产：win/mac 由 yml 的 url 字段给出（win=Setup.exe，mac=zip）；
+      // linux 无专用 feed，按项目命名规则从版本号拼 deb 资产名（.sha256 随发布存在）
+      let assetName = yml.assetName
+      if (process.platform === 'linux') assetName = `doclite_${latestVersion}_amd64.deb`
+      const size = process.platform === 'linux' ? 0 : yml.size
+      const out = {
+        latestVersion,
+        hasUpdate,
+        publishedAt: '',
+        releaseName: `v${latestVersion}`,
+        releaseNotes: '', // 直链拿不到正文，弹窗由既有机制引导 release 页（macOS manualDownload 同理）
+        platform: process.platform,
+        releaseAssets: [], // 组件安装器自有链路，不经检查结果
+        viaYml: true,
+      }
+      if (assetName) {
+        out.asset = {
+          name: assetName,
+          size,
+          url: base + assetName,
+          // Linux deb 随发布附带 .sha256（L7 校验链）；win 无 .sha256（blockmap 机制负责完整性）；mac 不走下载
+          sha256Url: process.platform === 'linux' ? base + assetName + '.sha256' : null,
+        }
+      } else {
+        out.asset = null
+      }
+      console.log(`[updater] 检查更新走 latest.yml 备用通道（${s.name}）: v${latestVersion}`)
+      return out
+    } catch (e) {
+      console.warn(`[updater] latest.yml 备用源失败（${s.name}）:`, e.message)
+    }
+  }
+  throw new Error('latest.yml 备用通道全部失败')
+}
+
 async function check({ force = false } = {}) {
   // M3：手动检查也走缓存（TTL 内直接返回，避免触发 GitHub API 限额）
   if (!force && cachedState && Date.now() - cachedState.ts < CACHE_TTL) {
@@ -156,6 +234,10 @@ async function check({ force = false } = {}) {
   const result = { ok: false, currentVersion, error: null, hasUpdate: false, releasePageUrl: RELEASE_PAGE_URL }
 
   try {
+    // R-161（Fix B）：限流退避窗口内跳过 API 直接备用通道（不再白耗配额）
+    if (Date.now() < rateLimitedUntilMs) {
+      throw Object.assign(new Error('GitHub API 限流退避中'), { rateLimitSkip: true })
+    }
     const body = await requestUrl(API_URL, {
       'User-Agent': `DocLite/${currentVersion} (auto-updater)`,
       Accept: 'application/vnd.github+json',
@@ -200,8 +282,31 @@ async function check({ force = false } = {}) {
 
     cachedState = { ts: Date.now(), result }
   } catch (err) {
-    console.error('[updater] 检查更新失败:', err.message)
-    result.error = err.message || '获取失败'
+    // R-161（Fix B）：403/429 记录退避窗口（响应头精确时刻，兑底 1h；封顶 1h 防过度跳过）。
+    // 注意：rateLimitSkip（退避窗口内主动跳过）不延长窗口，否则每次跳过都续 1h 变成永动机
+    if (err.rateLimitResetMs || (!err.rateLimitSkip && /频繁|限流/.test(err.message || ''))) {
+      const until = err.rateLimitResetMs || (Date.now() + 60 * 60 * 1000)
+      rateLimitedUntilMs = Math.min(until, Date.now() + 60 * 60 * 1000)
+    }
+    // R-161（Fix A）：API 失败（含限额/网络异常）→ latest.yml 备用通道
+    try {
+      const fb = await checkViaLatestYml(currentVersion)
+      Object.assign(result, fb)
+      result.ok = true
+      cachedState = { ts: Date.now(), result }
+      return result
+    } catch (fbErr) {
+      // Fix C：限流场景给出精确恢复时刻；其余场景保留原始错误
+      if (err.rateLimitResetMs) {
+        const hhmm = new Date(err.rateLimitResetMs).toTimeString().slice(0, 5)
+        result.error = `GitHub 接口限额（每小时重置，约 ${hhmm} 恢复），备用通道也失败：${fbErr.message}`
+      } else if (err.rateLimitSkip) {
+        result.error = `GitHub 接口限额退避中，备用通道也失败：${fbErr.message}`
+      } else {
+        result.error = err.message || '获取失败'
+      }
+      console.error('[updater] 检查更新失败（API 与备用通道均失败）:', result.error)
+    }
   }
 
   return result
@@ -640,4 +745,4 @@ function registerUpdater() {
   }, 3000)
 }
 
-module.exports = { registerUpdater, compareVersions, check, download, pickAsset, buildCandidateSources, buildFeedSources, downloadDifferential, seedDiffBaseFile, DOWNLOAD_SOURCES, downloadFromUrl, requestUrl }
+module.exports = { registerUpdater, compareVersions, check, download, pickAsset, buildCandidateSources, buildFeedSources, downloadDifferential, seedDiffBaseFile, DOWNLOAD_SOURCES, downloadFromUrl, requestUrl, parseLatestYml }

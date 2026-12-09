@@ -657,6 +657,13 @@ B-020 / V-002 的本地端到端闭环（接手 `npm run handoff` 交接指令�
 - **本版内容**：性能波 0+1+2 全量（XLSX 万行表 DOM -99.6%/RSS -95%；Office→PDF 矢量可选文本；MD 进 Worker 不冻结 UI；converters 组件 1.1→0.8MB）+ 审查修复九项（PPTX 页型 16:9、依赖真删、reload 退避、打印临时文件 0600、pdfjs 文本提取断言、C6/C7 页型断言）
 - **发布说明**（R-159 表述口径）：To-PDF 转换的文字与矢量内容无损、可选可搜索；嵌入位图保持源分辨率（旧「高清导出」整页 2× 光栅化选项随矢量链退役）
 
+### 19. R-161/B-025：检查更新限流回退修复（2026-12-09）
+
+- **用户反馈（B-025）**：升级 v0.9.0 前点检查更新弹「检查过于频繁，请稍后再试」，停十几分钟重启仍现。诊断：GitHub 匿名 API 限额 60 次/小时/出口 IP **按自然小时整点重置**（非滑动窗口）；用户当日反复启动旧版 v0.8.5（每次启动 3s 必检查）+ 手动重试耗尽配额
+- **修复（A+B+C）**：**A** `checkViaLatestYml`——API 失败/限额回退 `releases/latest/download/latest(-mac).yml`（官方直连+3 镜像轮询，零 API 配额），`parseLatestYml` 纯函数解析；win/mac 取 yml url 资产，linux 按命名规则拼 deb+sha256。**B** 403/429 记 `rateLimitResetMs`（X-RateLimit-Reset 头，兜底封顶 1h）→ 窗口内直接走备用通道不白耗配额；`rateLimitSkip` 不延长窗口（防自扩 bug，L2 断言钉死）。**C** 双通道全失败时限流场景显示「每小时重置，约 HH:MM 恢复」
+- **验证**：L2 新增 10 断言（parseLatestYml 6 例：版本/资产/size/path 回退/抛错/预发布 + 源码级 4 条）；冒烟 110→**120/120**；latest.yml 实测官方+ghfast.top+gh-proxy 三源 200 OK
+- 台账：R-161/B-025 → v0.9.1 待发版（待用户确认）
+
 
 ### 遗留
 

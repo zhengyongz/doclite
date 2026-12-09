@@ -57,13 +57,56 @@ if (typeof pick === 'function') {
   ok('pickAsset 已导出（用于 darwin 命名回归）', false, 'updater.cjs 未导出 pickAsset')
 }
 
-console.log('[5] 已知待修项监控（警告项，不计入失败）')
-// 设计说明：这些是 docs/TASKS.md 里已登记的待修项，不是回归。
-// 冒烟测试的目的是「判断本次改动有没有引入新问题」，不是「要求历史问题已修完」。
-// 因此这里输出 ⚠ 而非 ✗ —— 修好后会变成 ✓，修复过程可被观察到。
 const fs = require('fs')
 const src = fs.readFileSync(require('path').join(__dirname, '..', '..', 'electron', 'updater.cjs'), 'utf8')
 
+console.log('[5] parseLatestYml：latest.yml 备用通道解析（R-161）')
+// 样例取自 v0.9.0 真实发布的 latest.yml 结构（electron-builder 生成）
+if (typeof updater.parseLatestYml === 'function') {
+  const parse = updater.parseLatestYml
+  const sample = [
+    'version: 0.9.0',
+    'files:',
+    '  - url: DocLite-0.9.0-Setup.exe',
+    "    sha512: 'abc=='",
+    '    size: 75585066',
+    'path: DocLite-0.9.0-Setup.exe',
+    'sha512: abc==',
+    "releaseDate: '2026-12-08T14:14:41.846Z'",
+  ].join('\n')
+  const r1 = parse(sample)
+  ok('解析版本号 0.9.0', r1.version === '0.9.0', `实际 ${r1.version}`)
+  ok('解析资产名（files.url 优先）', r1.assetName === 'DocLite-0.9.0-Setup.exe', r1.assetName)
+  ok('解析 size', r1.size === 75585066, `实际 ${r1.size}`)
+  // 兑底：无 files.url 时回退 path 字段
+  const r2 = parse('version: 1.2.3\npath: DocLite-1.2.3-Setup.exe')
+  ok('无 url 字段时回退 path', r2.assetName === 'DocLite-1.2.3-Setup.exe', r2.assetName)
+  // 异常：无版本号必须抛错（防把垃圾页面当 feed）
+  let threw = false
+  try { parse('<html>404</html>') } catch { threw = true }
+  ok('缺 version 字段时抛错', threw === true)
+  // 预发布版本号（带 -rc.1）
+  const r3 = parse('version: 1.0.0-rc.1\npath: x.exe')
+  ok('预发布版本号解析', r3.version === '1.0.0-rc.1', r3.version)
+} else {
+  ok('parseLatestYml 已导出（R-161）', false, 'updater.cjs 未导出 parseLatestYml')
+}
+
+console.log('[6] R-161 限流退避与回退的源码断言')
+// 源码级断言：①403/429 挂 rateLimitResetMs；②限流窗口内跳过 API；③API 失败回退 latest.yml；
+// ④rateLimitSkip 不延长窗口（防自扩窗口 bug）
+ok('R-161 403/429 捕获恢复时刻头', /x-ratelimit-reset/i.test(src))
+ok('R-161 限流退避窗口存在', /rateLimitedUntilMs/.test(src))
+ok('R-161 API 失败回退 latest.yml', /checkViaLatestYml/.test(src))
+ok('R-161 rateLimitSkip 不自扩窗口（!!err.rateLimitSkip 守卫）', /!err\.rateLimitSkip/.test(src))
+
+console.log('[7] 已知待修项监控（警告项，不计入失败）')
+// 设计说明：这些是 docs/TASKS.md 里已登记的待修项，不是回归。
+// 冒烟测试的目的是「判断本次改动有没有引入新问题」，不是「要求历史问题已修完」。
+// 因此这里输出 ⚠ 而非 ✗ —— 修好后会变成 ✓，修复过程可被观察到。
+// 设计说明：这些是 docs/TASKS.md 里已登记的待修项，不是回归。
+// 冒烟测试的目的是「判断本次改动有没有引入新问题」，不是「要求历史问题已修完」。
+// 因此这里输出 ⚠ 而非 ✗ —— 修好后会变成 ✓，修复过程可被观察到。
 function warn(name, cond, extra) {
   const mark = cond ? '\u2713' : '\u26a0'
   console.log(`  ${mark} ${name}${extra ? '  ' + extra : ''}`)
